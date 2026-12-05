@@ -1,248 +1,508 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>Dashboard GrupoNero</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Dashboard · Taquerías El Ñero</title>
 <style>
-:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mut:#6b6a65;--line:#e4e2dc;--acc:#b5381f;--acc2:#1f6f8b;--ok:#2d7a4f}
-@media (prefers-color-scheme:dark){:root{--bg:#161614;--card:#1f1f1c;--ink:#f0eee8;--mut:#a09e96;--line:#33322d;--acc:#e0654b;--acc2:#5bb0cf;--ok:#6cc08f}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:1100px;margin:0 auto;padding:16px}
-h1{font-size:20px;margin:0}
-h2{font-size:15px;margin:0 0 10px;font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
-.login{max-width:360px;margin:12vh auto}
-.login .card{display:grid;gap:10px}
-label{font-size:13px;color:var(--mut);display:grid;gap:4px}
-input,select,button{font:inherit;color:var(--ink)}
-input,select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
-button{padding:9px 14px;border:0;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer;font-weight:600}
-button.sec{background:transparent;color:var(--mut);font-weight:500;padding:4px 0;text-align:left}
-button:disabled{opacity:.5;cursor:wait}
-.msg{font-size:13px;min-height:18px}
-.err{color:var(--acc)}.okm{color:var(--ok)}
-header.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
-header.top .who{font-size:13px;color:var(--mut);display:flex;gap:10px;align-items:center}
-header.top .who button{background:transparent;color:var(--mut);border:1px solid var(--line);padding:5px 10px;font-weight:500}
-.filters{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
-.filters label{min-width:160px;flex:1}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
-.kpi .v{font-size:24px;font-weight:700;letter-spacing:-.5px}
-.kpi .l{font-size:12px;color:var(--mut)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:760px){.grid{grid-template-columns:1fr}}
-.full{grid-column:1/-1}
-.ch{position:relative;height:280px}
-.note{font-size:12px;color:var(--mut);margin-top:12px}
-[hidden]{display:none!important}
+:root {
+  color-scheme: light;
+  --page: #f4f4f4; --surface: #ffffff; --ink: #191919; --ink2: #666666; --line: #e4e4e4; --line2: #cfcfcf;
+  --s1: #257de0; --s2: #f47230; --neutral: #d9d9d9;
+  --good: #0aac23; --warn: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+  --hatch1: #e6e6e6; --hatch2: #f6f6f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111111; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #2c2c2c; --line2: #3d3d3d;
+    --s1: #338ced; --s2: #e76624; --neutral: #3a3a3a;
+    --hatch1: #333333; --hatch2: #202020;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+[hidden] { display: none !important; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* login */
+#login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+#login .card { width: 100%; max-width: 360px; }
+#login h1 { font-size: 18px; margin: 0 0 4px; }
+#login p { margin: 0 0 16px; color: var(--ink2); }
+label { display: block; font-size: 12px; color: var(--ink2); margin: 10px 0 4px; }
+input[type=email], input[type=password] { width: 100%; padding: 9px 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); }
+.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--surface); }
+.btn:hover { border-color: var(--ink2); }
+.btn.primary { background: var(--s1); border-color: var(--s1); color: #fff; width: 100%; margin-top: 16px; padding: 10px; }
+.err { color: var(--critical); font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+/* app */
+header { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; }
+header h1 { font-size: 16px; margin: 0; }
+.grow { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 999px; padding: 3px 10px; font-size: 12px; background: var(--surface); }
+.pill .ic { font-weight: 700; }
+nav { display: flex; gap: 4px; padding: 8px 16px 0; overflow-x: auto; background: var(--surface); border-bottom: 1px solid var(--line); }
+nav button { border: 0; background: none; padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--ink2); white-space: nowrap; }
+nav button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--s1); font-weight: 600; }
+main { padding: 16px; max-width: 1280px; margin: 0 auto; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+.row select { padding: 6px 8px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 16px; }
+.kpi .lbl { color: var(--ink2); font-size: 12px; }
+.kpi .val { font-size: 26px; font-weight: 650; margin-top: 2px; }
+.kpi .sub { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+h2 { font-size: 14px; margin: 0 0 10px; }
+.note { color: var(--ink2); font-size: 12px; margin-top: 8px; }
+.up { color: var(--good); } .down { color: var(--critical); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-weight: 600; color: var(--ink2); font-size: 12px; }
+.scroll { overflow-x: auto; }
+.bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--s1); vertical-align: middle; }
+
+/* tooltip */
+#tip { position: fixed; z-index: 99; pointer-events: none; background: var(--ink); color: var(--surface); padding: 6px 9px; border-radius: 6px; font-size: 12px; max-width: 280px; line-height: 1.35; display: none; white-space: pre-line; }
+
+/* chart */
+svg text { fill: var(--ink2); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink2); margin-top: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* timeline */
+.tl-wrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.tl { display: grid; width: max-content; min-width: 100%; }
+.tl .hd { position: sticky; top: 0; z-index: 5; background: var(--surface); display: flex; border-bottom: 1px solid var(--line); height: 34px; }
+.tl .name { position: sticky; left: 0; z-index: 4; background: var(--surface); width: 190px; min-width: 190px; padding: 4px 8px; display: flex; align-items: center; gap: 6px; border-right: 1px solid var(--line); }
+.tl .hd .name { z-index: 6; }
+.tl .strip { display: flex; align-items: center; padding: 3px 4px; }
+.mcell { width: 24px; height: 24px; margin-right: 2px; border-radius: 4px; border: 0; padding: 0; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; color: #1a1a1a; flex: none; }
+.mcell.yr { margin-left: 8px; box-shadow: -5px 0 0 -3px var(--ink2); }
+.mcell:focus-visible, .dcell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.mcell.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.hdcell { width: 26px; flex: none; font-size: 10px; color: var(--ink2); text-align: center; align-self: end; padding-bottom: 2px; }
+.hdcell.yr { margin-left: 8px; color: var(--ink); font-weight: 700; }
+.hdcell b { display: block; font-size: 11px; }
+.grp { cursor: pointer; background: var(--page); font-weight: 600; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); padding: 6px 8px; position: sticky; left: 0; }
+.rowline { display: flex; border-bottom: 1px solid var(--line); min-height: 32px; }
+.rowline.hasopen { background: color-mix(in srgb, var(--s1) 6%, transparent); }
+.chev { display: inline-block; width: 12px; transition: transform .12s; }
+.open > .chev, .chev.o { transform: rotate(90deg); }
+.st-completo { background: var(--good); } .st-provisional { background: var(--warn); } .st-incompleto { background: var(--serious); }
+.st-hueco { background: var(--critical); color: #fff !important; } .st-cerrado { background: var(--neutral); color: var(--ink) !important; }
+.st-pendiente, .st-sin_dato { background: repeating-linear-gradient(45deg, var(--hatch1) 0 3px, var(--hatch2) 3px 6px); color: var(--ink2) !important; border: 1px solid var(--line2); }
+.st-definitivo { background: var(--good); } .st-cero { background: var(--neutral); color: var(--ink) !important; }
+.st-sin_total { background: var(--serious); } .st-sin_fila { background: var(--critical); color: #fff !important; }
+.panel { position: sticky; left: 0; width: min(100%, 100vw - 32px); padding: 10px 12px 14px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.days { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0; max-width: 560px; }
+.dcell { width: 34px; height: 34px; border-radius: 6px; border: 0; padding: 0; font-size: 11px; color: #1a1a1a; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.dcell small { font-size: 9px; font-weight: 700; }
+.dcell.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin-top: 8px; }
+.detail div span { display: block; color: var(--ink2); font-size: 11px; }
+.empty { padding: 30px; text-align: center; color: var(--ink2); }
+@media (max-width: 640px) { .tl .name { width: 120px; min-width: 120px; font-size: 12px; } main { padding: 10px; } }
 </style>
 </head>
 <body>
-<div class="wrap">
 
-  <!-- Acceso -->
-  <section id="vLogin" class="login" hidden>
-    <h1 style="margin-bottom:12px">Dashboard GrupoNero</h1>
-    <form id="fLogin" class="card">
-      <label>Correo<input id="email" type="email" autocomplete="username" required></label>
-      <label>Contraseña<input id="pass" type="password" autocomplete="current-password" required></label>
-      <button type="submit">Entrar</button>
-      <button type="button" id="bReset" class="sec">Olvidé mi contraseña</button>
-      <div id="mLogin" class="msg"></div>
-    </form>
-  </section>
+<section id="login">
+  <form class="card" id="loginForm" autocomplete="on">
+    <h1>Dashboard · Taquerías El Ñero</h1>
+    <p>Acceso solo para usuarios autorizados.</p>
+    <label for="em">Correo</label>
+    <input id="em" type="email" required autocomplete="username">
+    <label for="pw">Contraseña</label>
+    <input id="pw" type="password" required autocomplete="current-password">
+    <button class="btn primary" type="submit">Entrar</button>
+    <div class="err" id="loginErr" role="alert"></div>
+    <button type="button" class="btn" id="btnOlvide" style="width:100%;border:0;color:var(--ink2);margin-top:4px">Olvidé mi contraseña</button>
+  </form>
+  <form class="card" id="pwForm" hidden>
+    <h1>Elige tu contraseña</h1>
+    <p>Mínimo 8 caracteres.</p>
+    <label for="pw1">Nueva contraseña</label>
+    <input id="pw1" type="password" required minlength="8" autocomplete="new-password">
+    <label for="pw2">Repite la contraseña</label>
+    <input id="pw2" type="password" required minlength="8" autocomplete="new-password">
+    <button class="btn primary" type="submit">Guardar y entrar</button>
+    <div class="err" id="pwErr" role="alert"></div>
+  </form>
+</section>
 
-  <!-- Elegir contraseña (invitación / recuperación) -->
-  <section id="vSetPass" class="login" hidden>
-    <h1 style="margin-bottom:12px">Elige tu contraseña</h1>
-    <form id="fSetPass" class="card">
-      <label>Nueva contraseña (mínimo 10 caracteres)<input id="np1" type="password" autocomplete="new-password" minlength="10" required></label>
-      <label>Repite la contraseña<input id="np2" type="password" autocomplete="new-password" minlength="10" required></label>
-      <button type="submit">Guardar y entrar</button>
-      <div id="mSet" class="msg"></div>
-    </form>
-  </section>
-
-  <!-- Tablero -->
-  <section id="vApp" hidden>
-    <header class="top">
-      <h1>Dashboard GrupoNero</h1>
-      <div class="who"><span id="who"></span><button id="bOut" type="button">Salir</button></div>
-    </header>
-
-    <div class="filters">
-      <label>Año<select id="fAnio"></select></label>
-      <label>Sucursal<select id="fSuc"></select></label>
-    </div>
-
-    <div id="mApp" class="msg"></div>
-
-    <div class="kpis">
-      <div class="card kpi"><div class="l">Venta total</div><div class="v" id="kVenta">–</div></div>
-      <div class="card kpi"><div class="l">Promedio por día-sucursal</div><div class="v" id="kProm">–</div></div>
-      <div class="card kpi"><div class="l">Mejor mes</div><div class="v" id="kMejor">–</div></div>
-      <div class="card kpi"><div class="l">Sucursales con venta</div><div class="v" id="kN">–</div></div>
-    </div>
-
-    <div class="grid">
-      <div class="card full"><h2>Venta mensual por año (comparativo)</h2><div class="ch"><canvas id="cMes"></canvas></div></div>
-      <div class="card"><h2 id="tSuc">Venta por sucursal</h2><div class="ch"><canvas id="cSuc"></canvas></div></div>
-      <div class="card"><h2>Venta promedio por día de la semana</h2><div class="ch"><canvas id="cDia"></canvas></div></div>
-    </div>
-    <p class="note">Fuente: hojas DBGlobal 2020–2026 consolidadas en Supabase. Cifras en pesos.</p>
-  </section>
-
+<div id="app" hidden>
+  <header>
+    <h1>Dashboard · Taquerías El Ñero</h1>
+    <span class="pill" id="pillDatos"></span>
+    <span class="grow"></span>
+    <span class="pill" id="pillUser"></span>
+    <button class="btn" id="btnSalir">Salir</button>
+  </header>
+  <nav id="tabs" role="tablist"></nav>
+  <main id="view"></main>
 </div>
+<div id="tip"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+'use strict';
+/* ====================== Configuración ====================== */
 const SB_URL = 'https://yanclbucxzebeeqyxhxm.supabase.co';
-const SB_KEY = 'sb_publishable_JQ6z_lKISi8nK3EPSzR4eg_ftYfHsO3'; // clave pública; la seguridad la da RLS
+const SB_KEY = 'sb_publishable_JQ6z_lKISi8nK3EPSzR4eg_ftYfHsO3';   // llave publishable: es pública por diseño; los datos los protege RLS
+const ENLACE_PW = /type=(invite|recovery)/.test(location.hash + location.search);   // invitación o recuperación: hay que elegir contraseña
+const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true } });
 
-// Se lee antes de crear el cliente (que limpia el hash)
-const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
-const hashType = hashParams.get('type');
-const hashError = hashParams.get('error_description');
+const MXN = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
+const NUM = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n = v => (v === null || v === undefined || v === '') ? null : Number(v);
+const money = v => v === null || v === undefined ? '—' : MXN.format(Number(v));
+const pct = v => v === null || v === undefined ? '—' : (Number(v) > 0 ? '+' : '') + Number(v).toFixed(1) + '%';
+const mesTxt = iso => { const [y, m] = iso.split('-'); return MESES[+m - 1] + ' ' + y; };
+const mesLargo = iso => { const [y, m] = iso.split('-'); return MESES_L[+m - 1] + ' ' + y; };
+const isoHoyCancun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date());
+const addDias = (iso, d) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
+const finMes = iso => { const [y, m] = iso.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
-const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-const $ = id => document.getElementById(id);
-const show = id => { ['vLogin','vSetPass','vApp'].forEach(v => $(v).hidden = v !== id); };
-const mxn = n => '$' + Math.round(n).toLocaleString('es-MX');
-const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-const DIAS = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
-const COLORS = ['#b5381f','#1f6f8b','#c9972b','#2d7a4f','#7a4f9a','#8a8a82','#d2691e'];
-let needSetPass = (hashType === 'invite' || hashType === 'recovery');
-let mensual = [], dias = [], sucs = [], charts = {};
+const S = { rol: null, email: '', comp: [], tl: [], mix: [], falt: [], captura: [], ultima: null, maxFecha: null, tab: 'resumen', ui: {} };
 
-function msg(el, text, cls) { el.textContent = text || ''; el.className = 'msg ' + (cls || ''); }
-
-async function fetchAll(table, select, order) {
-  const out = [], page = 1000;
-  for (let from = 0; ; from += page) {
-    let q = sb.from(table).select(select).range(from, from + page - 1);
-    if (order) q = q.order(order);
-    const { data, error } = await q;
+/* ====================== Datos ====================== */
+async function fetchAll(view, cols, order) {
+  let out = [], from = 0; const step = 1000;
+  for (;;) {
+    let q = sb.from(view).select(cols);
+    for (const o of order) q = q.order(o);
+    const { data, error } = await q.range(from, from + step - 1);
     if (error) throw error;
-    out.push(...data);
-    if (data.length < page) break;
+    out = out.concat(data);
+    if (data.length < step) break;
+    from += step;
   }
   return out;
 }
 
-async function init() {
-  if (hashError) { show('vLogin'); msg($('mLogin'), 'El enlace no es válido o ya expiró. Usa "Olvidé mi contraseña" para recibir uno nuevo.', 'err'); return; }
-  const { data: { session } } = await sb.auth.getSession();
-  if (session && needSetPass) { show('vSetPass'); return; }
-  if (session) { await enter(session); return; }
-  show('vLogin');
+async function cargar() {
+  const { data: { user } } = await sb.auth.getUser();
+  S.email = user?.email || '';
+  const { data: perf } = await sb.from('perfiles').select('rol').eq('user_id', user.id).maybeSingle();
+  S.rol = perf?.rol || null;
+  if (!S.rol) throw new Error('Tu usuario todavía no tiene un perfil asignado. Pide acceso al administrador.');
+  const dueno = S.rol === 'dueno';
+  const [comp, tl, mix, captura, mx, falt, ult] = await Promise.all([
+    fetchAll('v_comparativo_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias_con_venta,venta_total,prom_dia,var_pct_vs_mes_ant,var_pct_vs_anio_ant,mes_en_curso', ['mes', 'sucursal_id']),
+    fetchAll('v_linea_tiempo_mes', 'sucursal_id,clave,sucursal,grupo,region,activa,periodo,indice_mes,inicio_de_anio,dias_calendario,dias_definitivo,dias_provisional,dias_cero,dias_sin_total,dias_sin_fila,venta_total_calc,estado_mes', ['periodo', 'sucursal_id']),
+    fetchAll('v_mix_canales_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,venta_total,fisico,plataformas,pct_plataformas,pct_efectivo,cobertura_canales_pct', ['mes', 'sucursal_id']),
+    sb.from('v_captura_estado').select('*').order('sucursal').then(r => { if (r.error) throw r.error; return r.data; }),
+    sb.from('v_resumen_diario').select('fecha').order('fecha', { ascending: false }).limit(1).then(r => { if (r.error) throw r.error; return r.data; }),
+    dueno ? fetchAll('v_faltantes_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_diferencia,dias_dif_real,diferencia_neta_real,dias_dif_real_menor_350,dias_dif_real_menor_500,faltante_real_acumulado,mes_mixto,fecha_corte_diferencia,diferencia_neta', ['mes', 'sucursal_id']) : Promise.resolve([]),
+    dueno ? sb.from('v_ultima_carga').select('*').then(r => r.data || []) : Promise.resolve([])
+  ]);
+  Object.assign(S, { comp, tl, mix, captura, falt, ultima: ult[0] || null, maxFecha: mx[0]?.fecha || null });
 }
 
-sb.auth.onAuthStateChange(async (ev, session) => {
-  if (ev === 'PASSWORD_RECOVERY') { needSetPass = true; show('vSetPass'); }
-  else if (ev === 'SIGNED_OUT') { show('vLogin'); }
-});
+/* ====================== Utilidades de vista ====================== */
+const rezago = () => S.maxFecha ? Math.round((new Date(isoHoyCancun()) - new Date(S.maxFecha)) / 864e5) : null;
+const grupos = () => [...new Set(S.comp.map(r => r.grupo))].sort();
+function opts(list, sel, all) { return (all ? `<option value="">${all}</option>` : '') + list.map(v => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join(''); }
 
-$('fLogin').addEventListener('submit', async e => {
-  e.preventDefault();
-  msg($('mLogin'), 'Entrando…');
-  const { data, error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pass').value });
-  if (error) { msg($('mLogin'), 'Correo o contraseña incorrectos.', 'err'); return; }
-  $('pass').value = '';
-  await enter(data.session);
-});
-
-$('bReset').addEventListener('click', async () => {
-  const email = $('email').value.trim();
-  if (!email) { msg($('mLogin'), 'Escribe tu correo y vuelve a pulsar.', 'err'); return; }
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  msg($('mLogin'), error ? 'No se pudo enviar el correo. Intenta más tarde.' : 'Si el correo está registrado, recibirás un enlace.', error ? 'err' : 'okm');
-});
-
-$('fSetPass').addEventListener('submit', async e => {
-  e.preventDefault();
-  if ($('np1').value !== $('np2').value) { msg($('mSet'), 'Las contraseñas no coinciden.', 'err'); return; }
-  const { error } = await sb.auth.updateUser({ password: $('np1').value });
-  if (error) { msg($('mSet'), error.message, 'err'); return; }
-  history.replaceState(null, '', location.pathname);
-  needSetPass = false;
-  const { data: { session } } = await sb.auth.getSession();
-  await enter(session);
-});
-
-$('bOut').addEventListener('click', async () => { await sb.auth.signOut(); location.replace(location.pathname); });
-
-async function enter(session) {
-  show('vApp');
-  $('who').textContent = session.user.email;
-  msg($('mApp'), 'Cargando datos…');
-  try {
-    [sucs, mensual, dias] = await Promise.all([
-      fetchAll('sucursales', 'id,nombre', 'nombre'),
-      fetchAll('v_ventas_mensual', 'mes,sucursal_id,sucursal,dias,venta_total', 'mes'),
-      fetchAll('v_ventas_dia_semana', 'anio,dia_semana,sucursal_id,dias,venta_total')
-    ]);
-  } catch (err) { msg($('mApp'), 'No se pudieron cargar los datos: ' + err.message, 'err'); return; }
-  msg($('mApp'), '');
-  const anios = [...new Set(mensual.map(r => +r.mes.slice(0, 4)))].sort((a, b) => b - a);
-  $('fAnio').innerHTML = anios.map(a => `<option>${a}</option>`).join('');
-  $('fSuc').innerHTML = '<option value="">Todas</option>' + sucs.map(s => `<option value="${s.id}">${s.nombre}</option>`).join('');
-  $('fAnio').onchange = $('fSuc').onchange = render;
-  render();
+function pintarEncabezado() {
+  const r = rezago(), p = $('#pillDatos');
+  const ok = r !== null && r <= 1;
+  p.innerHTML = `<span class="ic" style="color:var(${ok ? '--good' : '--serious'})">${ok ? '✓' : '!'}</span> Datos al ${S.maxFecha ? esc(S.maxFecha.split('-').reverse().join('/')) : '—'}${r > 1 ? ` · ${r} días de rezago` : ''}${S.ultima ? ' · última carga ' + esc(new Date(S.ultima.creado_en).toLocaleString('es-MX', { timeZone: 'America/Cancun', dateStyle: 'short', timeStyle: 'short' })) : ''}`;
+  $('#pillUser').textContent = (S.rol === 'dueno' ? 'Dueño' : S.rol) + ' · ' + S.email;
 }
 
-function chart(id, cfg) {
-  if (charts[id]) charts[id].destroy();
-  const cs = getComputedStyle(document.documentElement);
-  Chart.defaults.color = cs.getPropertyValue('--mut').trim();
-  Chart.defaults.borderColor = cs.getPropertyValue('--line').trim();
-  charts[id] = new Chart($(id), cfg);
+/* tooltip global */
+const tip = $('#tip');
+document.addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (t) { tip.textContent = t.dataset.tip; tip.style.display = 'block'; } });
+document.addEventListener('mousemove', e => { if (tip.style.display === 'block') { tip.style.left = Math.min(e.clientX + 12, innerWidth - 290) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; } });
+document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip]')) tip.style.display = 'none'; });
+document.addEventListener('focusin', e => { const t = e.target.closest('[data-tip]'); if (t) { const b = t.getBoundingClientRect(); tip.textContent = t.dataset.tip; tip.style.display = 'block'; tip.style.left = b.left + 'px'; tip.style.top = (b.bottom + 6) + 'px'; } });
+document.addEventListener('focusout', () => { tip.style.display = 'none'; });
+
+/* ====================== Pestañas ====================== */
+const TABS = [['resumen', 'Resumen'], ['tiempo', 'Línea del tiempo'], ['canales', 'Canales'], ['faltantes', 'Faltantes', 'dueno'], ['captura', 'Captura']];
+function pintarTabs() {
+  $('#tabs').innerHTML = TABS.filter(t => !t[2] || S.rol === 'dueno').map(t => `<button role="tab" data-tab="${t[0]}" aria-selected="${S.tab === t[0]}">${t[1]}</button>`).join('');
 }
-const tick = v => v >= 1e6 ? (v / 1e6).toFixed(1) + ' M' : v >= 1e3 ? (v / 1e3).toFixed(0) + ' k' : v;
-const opts = { responsive: true, maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: c => ` ${c.dataset.label ? c.dataset.label + ': ' : ''}${mxn(c.parsed.y ?? c.parsed.x)}` } } } };
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { S.tab = b.dataset.tab; pintarTabs(); render(); } });
+function render() { ({ resumen: vResumen, tiempo: vTiempo, canales: vCanales, faltantes: vFaltantes, captura: vCaptura })[S.tab](); }
 
-function render() {
-  const anio = +$('fAnio').value, suc = $('fSuc').value ? +$('fSuc').value : null;
-  const fs = r => suc === null || r.sucursal_id === suc;
+/* ====================== Resumen ====================== */
+function agrega(rows) { const v = rows.reduce((s, r) => s + (n(r.venta_total) || 0), 0), d = rows.reduce((s, r) => s + (n(r.dias_con_venta) || 0), 0); return { venta: v, dias: d, prom: d ? v / d : null }; }
+function vResumen() {
+  const u = S.ui.res = S.ui.res || { grupo: '', mes: null, tabla: false };
+  const filt = S.comp.filter(r => !u.grupo || r.grupo === u.grupo);
+  const topeMes = S.maxFecha ? S.maxFecha.slice(0, 8) + '01' : '9999-12-01';
+  const meses = [...new Set(filt.map(r => r.mes))].filter(m => m <= topeMes).sort();
+  if (!meses.length) { $('#view').innerHTML = '<div class="empty">Sin datos para mostrar.</div>'; return; }
+  const maxMes = meses[meses.length - 1];
+  u.mes = meses.includes(u.mes) ? u.mes : maxMes;
+  const cur = agrega(filt.filter(r => r.mes === u.mes));
+  const prevM = (() => { const [y, m] = u.mes.split('-').map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10); })();
+  const prevY = (() => { const [y, m] = u.mes.split('-').map(Number); return `${y - 1}-${String(m).padStart(2, '0')}-01`; })();
+  const pm = agrega(filt.filter(r => r.mes === prevM)), py = agrega(filt.filter(r => r.mes === prevY));
+  const dv = (a, b) => a && b ? (a / b - 1) * 100 : null;
+  const dMes = dv(cur.prom, pm.prom), dAnio = dv(cur.prom, py.prom);
+  const enCurso = u.mes === maxMes && S.maxFecha && S.maxFecha < finMes(u.mes);
+  const delta = v => v === null ? '—' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '▲' : '▼'}</span> ${pct(v)}`;
 
-  // KPIs del año
-  const del = mensual.filter(r => +r.mes.slice(0, 4) === anio && fs(r));
-  const sum = k => del.reduce((a, r) => a + (+r[k] || 0), 0);
-  const vt = sum('venta_total'), dd = sum('dias');
-  $('kVenta').textContent = mxn(vt);
-  $('kProm').textContent = dd ? mxn(vt / dd) : '–';
-  const porMes = {};
-  del.forEach(r => { const m = +r.mes.slice(5, 7) - 1; porMes[m] = (porMes[m] || 0) + (+r.venta_total || 0); });
-  const mejor = Object.entries(porMes).sort((a, b) => b[1] - a[1])[0];
-  $('kMejor').textContent = mejor ? MESES[mejor[0]] + ' · ' + mxn(mejor[1]) : '–';
-  $('kN').textContent = new Set(del.filter(r => +r.venta_total > 0).map(r => r.sucursal_id)).size;
-
-  // Mensual por año
-  const years = [...new Set(mensual.map(r => +r.mes.slice(0, 4)))].sort();
-  const ds = years.map((y, i) => {
-    const arr = Array(12).fill(null);
-    mensual.filter(r => +r.mes.slice(0, 4) === y && fs(r)).forEach(r => { const m = +r.mes.slice(5, 7) - 1; arr[m] = (arr[m] || 0) + (+r.venta_total || 0); });
-    return { label: String(y), data: arr, borderColor: COLORS[i % COLORS.length], backgroundColor: COLORS[i % COLORS.length], borderWidth: y === anio ? 3 : 1.5, pointRadius: y === anio ? 3 : 0, tension: .25, spanGaps: false };
+  // barras: últimos 24 meses, eje continuo
+  const serie = meses.slice(-24).map(m => ({ mes: m, ...agrega(filt.filter(r => r.mes === m)) }));
+  const W = 1000, H = 250, L = 56, B = 34, T = 10, bw = (W - L) / serie.length;
+  const max = Math.max(...serie.map(s => s.venta), 1);
+  const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); const k = [1, 2, 2.5, 5, 10].find(x => x * p >= max); return k * p; })();
+  const y = v => T + (H - T - B) * (1 - v / nice);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = nice * i / 4; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + ' M' : NUM.format(v / 1e3) + ' mil'}</text>`; }
+  let bars = '';
+  serie.forEach((s, i) => {
+    const x = L + i * bw + bw * 0.15, w = bw * 0.7, parcial = s.mes === maxMes && enCurso, sel = s.mes === u.mes;
+    const top = y(s.venta), h = H - B - top;
+    const tipTxt = `${mesLargo(s.mes)}${parcial ? ' (parcial)' : ''}\nVenta: ${money(s.venta)}\nProm. por sucursal-día: ${money(s.prom)}`;
+    bars += `<g data-tip="${esc(tipTxt)}" class="bg" data-m="${s.mes}" style="cursor:pointer"><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - B - T}" fill="transparent"/>
+      <path d="M${x} ${H - B} V${top + 4} Q${x} ${top} ${x + 4} ${top} H${x + w - 4} Q${x + w} ${top} ${x + w} ${top + 4} V${H - B} Z" fill="${parcial ? 'url(#hat)' : 'var(--s1)'}" stroke="${sel ? 'var(--ink)' : (parcial ? 'var(--s1)' : 'none')}" stroke-width="${sel ? 2 : 1}"/></g>`;
+    const mm = +s.mes.split('-')[1];
+    bars += `<text x="${x + w / 2}" y="${H - B + 13}" text-anchor="middle">${MESES[mm - 1][0]}</text>`;
+    if (mm === 1 || i === 0) bars += `<line x1="${L + i * bw}" x2="${L + i * bw}" y1="${H - B}" y2="${H - 2}" stroke="var(--line2)"/><text x="${L + i * bw + 4}" y="${H - 5}" style="font-weight:700;fill:var(--ink)">${s.mes.slice(0, 4)}</text>`;
   });
-  chart('cMes', { type: 'line', data: { labels: MESES, datasets: ds }, options: { ...opts, scales: { y: { ticks: { callback: tick } } } } });
+  const tabla = u.tabla ? `<div class="scroll"><table><tr><th>Mes</th><th>Venta total</th><th>Prom. por sucursal-día</th></tr>${serie.slice().reverse().map(s => `<tr><td>${mesTxt(s.mes)}</td><td class="num">${money(s.venta)}</td><td class="num">${money(s.prom)}</td></tr>`).join('')}</table></div>` : '';
 
-  // Por sucursal (año)
-  const porSuc = {};
-  mensual.filter(r => +r.mes.slice(0, 4) === anio).forEach(r => porSuc[r.sucursal] = (porSuc[r.sucursal] || 0) + (+r.venta_total || 0));
-  const orden = Object.entries(porSuc).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  $('tSuc').textContent = 'Venta por sucursal · ' + anio;
-  chart('cSuc', { type: 'bar', data: { labels: orden.map(o => o[0]), datasets: [{ data: orden.map(o => o[1]), backgroundColor: '#1f6f8b' }] }, options: { ...opts, indexAxis: 'y', plugins: { legend: { display: false }, tooltip: opts.plugins.tooltip }, scales: { x: { ticks: { callback: tick } } } } });
-
-  // Día de la semana (año)
-  const acc = Array.from({ length: 7 }, () => ({ v: 0, d: 0 }));
-  dias.filter(r => r.anio === anio && fs(r)).forEach(r => { acc[r.dia_semana - 1].v += +r.venta_total || 0; acc[r.dia_semana - 1].d += +r.dias || 0; });
-  chart('cDia', { type: 'bar', data: { labels: DIAS, datasets: [{ data: acc.map(a => a.d ? a.v / a.d : 0), backgroundColor: '#b5381f' }] }, options: { ...opts, plugins: { legend: { display: false }, tooltip: opts.plugins.tooltip }, scales: { y: { ticks: { callback: tick } } } } });
+  // tabla de sucursales del mes
+  const filas = filt.filter(r => r.mes === u.mes).sort((a, b) => n(b.venta_total) - n(a.venta_total));
+  const mx = Math.max(...filas.map(r => n(r.venta_total) || 0), 1);
+  $('#view').innerHTML = `
+  <div class="row">
+    <select id="fGrupo" aria-label="Grupo">${opts(grupos(), u.grupo, 'Todos los grupos')}</select>
+    <select id="fMes" aria-label="Mes">${meses.slice().reverse().map(m => `<option value="${m}" ${m === u.mes ? 'selected' : ''}>${mesLargo(m)}</option>`).join('')}</select>
+    ${enCurso ? '<span class="pill"><span class="ic" style="color:var(--warn)">◐</span> Mes en curso: se compara por promedio diario</span>' : ''}
+  </div>
+  <div class="grid">
+    <div class="card kpi"><div class="lbl">Venta total · ${esc(mesLargo(u.mes))}</div><div class="val num">${money(cur.venta)}</div><div class="sub">${NUM.format(cur.dias)} días-sucursal con venta</div></div>
+    <div class="card kpi"><div class="lbl">Promedio por sucursal-día</div><div class="val num">${money(cur.prom)}</div><div class="sub">Mes anterior ${money(pm.prom)}</div></div>
+    <div class="card kpi"><div class="lbl">Vs. mes anterior (prom. diario)</div><div class="val num">${delta(dMes)}</div><div class="sub">${esc(mesTxt(prevM))}</div></div>
+    <div class="card kpi"><div class="lbl">Vs. mismo mes del año anterior</div><div class="val num">${delta(dAnio)}</div><div class="sub">${esc(mesTxt(prevY))}</div></div>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Venta total por mes · últimos ${serie.length} meses</h2><span class="grow"></span><button class="btn" id="btnTabla">${u.tabla ? 'Ver gráfica' : 'Ver tabla'}</button></div>
+    ${u.tabla ? tabla : `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Venta total por mes">
+      <defs><pattern id="hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--surface)"/><rect width="3" height="6" fill="var(--s1)"/></pattern></defs>${g}${bars}</svg>
+      <div class="legend"><span><i style="width:12px;height:12px;border-radius:3px;background:var(--s1);display:inline-block"></i> Venta total del mes</span>${enCurso ? '<span><i style="width:12px;height:12px;border-radius:3px;display:inline-block;background:repeating-linear-gradient(45deg,var(--s1) 0 3px,var(--surface) 3px 6px);border:1px solid var(--s1)"></i> Mes en curso (parcial)</span>' : ''}<span>Clic en una barra para cambiar de mes</span></div>`}
+    <div class="note">La venta del mes usa Venta Total y, cuando falta, Fudo más plataformas.</div>
+  </div>
+  <div class="card"><h2>Sucursales · ${esc(mesLargo(u.mes))}</h2><div class="scroll"><table>
+    <tr><th>Sucursal</th><th>Venta total</th><th></th><th>Prom. por día</th><th>Vs. mes ant.</th><th>Vs. año ant.</th></tr>
+    ${filas.map(r => `<tr><td>${esc(r.sucursal)} <span style="color:var(--ink2)">· ${esc(r.grupo)} ${esc(r.region)}</span></td><td class="num">${money(r.venta_total)}</td><td style="width:120px"><span class="bar" style="width:${Math.round(100 * (n(r.venta_total) || 0) / mx)}px"></span></td><td class="num">${money(r.prom_dia)}</td><td class="num">${delta(n(r.var_pct_vs_mes_ant))}</td><td class="num">${delta(n(r.var_pct_vs_anio_ant))}</td></tr>`).join('')}
+  </table></div></div>`;
+  $('#fGrupo').onchange = e => { u.grupo = e.target.value; vResumen(); };
+  $('#fMes').onchange = e => { u.mes = e.target.value; vResumen(); };
+  $('#btnTabla').onclick = () => { u.tabla = !u.tabla; vResumen(); };
+  document.querySelectorAll('.bg').forEach(b => b.onclick = () => { u.mes = b.dataset.m; vResumen(); });
 }
 
-init();
+/* ====================== Línea del tiempo ====================== */
+const ESTADO_MES = { completo: ['✓', 'Completo'], provisional: ['◐', 'Con días provisionales'], incompleto: ['!', 'Con días sin total'], hueco: ['✕', 'Con días sin captura'], cerrado: ['–', 'Sin venta (cerrado)'], pendiente: ['○', 'Pendiente de carga'] };
+const ESTADO_DIA = { definitivo: ['✓', 'Definitivo'], provisional: ['◐', 'Provisional (últimos 7 días)'], cero: ['–', 'Sin venta / cerrado'], sin_total: ['!', 'Sin Venta Total'], sin_dato: ['○', 'Sin dato'], sin_fila: ['✕', 'Sin captura'], pendiente: ['○', 'Pendiente de carga'] };
+
+function estadoUI(c) {   // ajusta los días posteriores a la última carga: son "pendientes", no huecos
+  const maxM = S.maxFecha ? S.maxFecha.slice(0, 8) + '01' : null;
+  if (!maxM) return c.estado_mes;
+  if (c.periodo > maxM) return 'pendiente';
+  if (c.periodo === maxM && c.estado_mes === 'hueco') {
+    const fin = finMes(c.periodo), hasta = fin < isoHoyCancun() ? fin : isoHoyCancun();
+    const despues = Math.max(0, Math.round((new Date(hasta) - new Date(S.maxFecha)) / 864e5));
+    if (c.dias_sin_fila <= despues) return c.dias_sin_total > 0 ? 'incompleto' : (c.dias_provisional > 0 ? 'provisional' : 'completo');
+  }
+  return c.estado_mes;
+}
+
+function vTiempo() {
+  const u = S.ui.tl = S.ui.tl || { grupo: '', todo: false, cerrados: new Set(), abierta: null, mes: null, dia: null, dias: null, priv: null };
+  const sucs = new Map();
+  S.tl.forEach(r => { if (!sucs.has(r.sucursal_id)) sucs.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: r.activa, meses: new Map() }); sucs.get(r.sucursal_id).meses.set(r.periodo, r); });
+  let lista = [...sucs.values()].filter(s => !u.grupo || s.grupo === u.grupo);
+  const todosMeses = [...new Set(S.tl.map(r => r.periodo))].sort();
+  const eje = u.todo ? todosMeses : todosMeses.slice(-36);
+  // agrupar por grupo/región
+  const porGrp = new Map();
+  lista.sort((a, b) => (a.grupo + a.region + a.nombre).localeCompare(b.grupo + b.region + b.nombre, 'es'));
+  lista.forEach(s => { const k = s.grupo + ' · ' + s.region; if (!porGrp.has(k)) porGrp.set(k, []); porGrp.get(k).push(s); });
+
+  const hd = `<div class="hd"><div class="name"><b>Sucursal</b></div><div class="strip" style="padding-top:0">${eje.map(m => { const mm = +m.split('-')[1]; return `<div class="hdcell ${mm === 1 || m === eje[0] ? 'yr' : ''}"><b>${mm === 1 || m === eje[0] ? m.slice(0, 4) : ''}</b>${MESES[mm - 1][0]}</div>`; }).join('')}</div></div>`;
+  let body = '';
+  for (const [k, ss] of porGrp) {
+    const cerrado = u.cerrados.has(k);
+    body += `<button class="grp" data-g="${esc(k)}" aria-expanded="${!cerrado}"><span class="chev ${cerrado ? '' : 'o'}">▶</span> ${esc(k)} <span style="color:var(--ink2);font-weight:400">· ${ss.length} sucursal${ss.length > 1 ? 'es' : ''}</span></button>`;
+    if (cerrado) continue;
+    for (const s of ss) {
+      body += `<div class="rowline ${u.abierta === s.id ? 'hasopen' : ''}"><div class="name"><span style="${s.activa ? '' : 'color:var(--ink2)'}">${esc(s.nombre)}${s.activa ? '' : ' <small>(cerrada)</small>'}</span></div><div class="strip">${eje.map(m => {
+        const c = s.meses.get(m); const mm = +m.split('-')[1];
+        if (!c) return `<span class="mcell" style="visibility:hidden;${mm === 1 ? 'margin-left:8px' : ''}"></span>`;
+        const e = estadoUI(c), [ic, lb] = ESTADO_MES[e] || ['?', e];
+        const t = `${s.nombre} · ${mesLargo(m)}\n${lb}\nVenta: ${money(c.venta_total_calc)}\nDías: ${c.dias_definitivo} definitivos · ${c.dias_cero} sin venta · ${c.dias_sin_total} sin total · ${c.dias_sin_fila} sin captura`;
+        return `<button class="mcell st-${e} ${mm === 1 ? 'yr' : ''} ${u.abierta === s.id && u.mes === m ? 'sel' : ''}" data-s="${s.id}" data-m="${m}" data-tip="${esc(t)}" aria-label="${esc(s.nombre + ' ' + mesLargo(m) + ': ' + lb)}">${ic}</button>`;
+      }).join('')}</div></div>`;
+      if (u.abierta === s.id) body += `<div class="panel" id="panel"></div>`;
+    }
+  }
+  $('#view').innerHTML = `
+  <div class="row">
+    <select id="fGrupo" aria-label="Grupo">${opts(grupos(), u.grupo, 'Todos los grupos')}</select>
+    <button class="btn" id="btnTodo">${u.todo ? 'Ver últimos 36 meses' : 'Ver todo el historial'}</button>
+    <button class="btn" id="btnExp">Expandir grupos</button><button class="btn" id="btnCon">Contraer grupos</button>
+  </div>
+  <div class="legend" style="margin:0 0 10px">${Object.entries(ESTADO_MES).map(([k, [ic, lb]]) => `<span><i class="mcell st-${k}" style="width:18px;height:18px;margin:0;font-size:11px">${ic}</i>${lb}</span>`).join('')}</div>
+  <div class="tl-wrap" id="tlw"><div class="tl">${hd}${body}</div></div>
+  <div class="note">Un renglón por sucursal, sin cortes entre diciembre y enero (la línea gruesa marca el cambio de año). Haz clic en un mes para ver sus días y en un día para ver el detalle. ${S.rol === 'dueno' ? '' : 'El detalle de caja solo lo ve el dueño.'}</div>`;
+  const w = $('#tlw'); if (!u.scrolled) { w.scrollLeft = w.scrollWidth; u.scrolled = true; } else if (u.sl !== undefined) { w.scrollLeft = u.sl; w.scrollTop = u.st || 0; }
+  w.addEventListener('scroll', () => { u.sl = w.scrollLeft; u.st = w.scrollTop; });
+  $('#fGrupo').onchange = e => { u.grupo = e.target.value; vTiempo(); };
+  $('#btnTodo').onclick = () => { u.todo = !u.todo; u.scrolled = false; vTiempo(); };
+  $('#btnExp').onclick = () => { u.cerrados.clear(); vTiempo(); };
+  $('#btnCon').onclick = () => { porGrp.forEach((_, k) => u.cerrados.add(k)); vTiempo(); };
+  document.querySelectorAll('.grp').forEach(b => b.onclick = () => { const k = b.dataset.g; u.cerrados.has(k) ? u.cerrados.delete(k) : u.cerrados.add(k); vTiempo(); });
+  document.querySelectorAll('.mcell[data-s]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.s, m = b.dataset.m;
+    if (u.abierta === id && u.mes === m) { u.abierta = null; u.mes = null; } else { u.abierta = id; u.mes = m; }
+    u.dia = null; u.dias = null; u.priv = null; vTiempo();
+    if (u.abierta) cargarDias(sucs.get(id));
+  });
+  if (u.abierta && u.dias) pintarPanel(sucs.get(u.abierta)); else if (u.abierta) cargarDias(sucs.get(u.abierta));
+}
+
+async function cargarDias(s) {
+  const u = S.ui.tl, id = s.id, m = u.mes, p = $('#panel');
+  if (p) p.innerHTML = '<div class="note">Cargando días…</div>';
+  const fin = finMes(m);
+  try {
+    const dias = await sb.from('v_linea_tiempo_dia').select('fecha,estado,fudo,rappi,uber,plataformas,venta_total_calc,venta_inferida,efectivo,tarjeta,transfer,flags').eq('sucursal_id', id).gte('fecha', m).lte('fecha', fin).order('fecha');
+    if (dias.error) throw dias.error;
+    let priv = {};
+    if (S.rol === 'dueno') {
+      const pr = await sb.from('ventas_diarias_privado').select('fecha,sueldos,gastos,venta_neta,diferencia,arqueo,tarjeta_control').eq('sucursal_id', id).gte('fecha', m).lte('fecha', fin);
+      if (!pr.error) pr.data.forEach(r => priv[r.fecha] = r);
+    }
+    if (u.abierta !== id || u.mes !== m) return;     // el usuario ya cambió de mes
+    u.dias = dias.data; u.priv = priv; pintarPanel(s);
+  } catch (e) { const pp = $('#panel'); if (pp) pp.innerHTML = `<div class="err">No se pudieron cargar los días: ${esc(e.message || e)}</div>`; }
+}
+
+function pintarPanel(s) {
+  const u = S.ui.tl, p = $('#panel'); if (!p || !u.dias) return;
+  const porFecha = new Map(u.dias.map(d => [d.fecha, d]));
+  const ult = finMes(u.mes), nd = +ult.slice(8);
+  let cells = '';
+  for (let d = 1; d <= nd; d++) {
+    const f = u.mes.slice(0, 8) + String(d).padStart(2, '0'), r = porFecha.get(f);
+    let e = r ? r.estado : 'sin_fila';
+    if (S.maxFecha && f > S.maxFecha) e = 'pendiente';
+    const [ic, lb] = ESTADO_DIA[e] || ['?', e];
+    const t = `${f.split('-').reverse().join('/')} · ${lb}${r && e !== 'pendiente' ? '\nVenta: ' + money(r.venta_total_calc) : ''}`;
+    cells += `<button class="dcell st-${e} ${u.dia === f ? 'sel' : ''}" data-f="${f}" data-tip="${esc(t)}" aria-label="${esc(t)}">${d}<small>${ic}</small></button>`;
+  }
+  let det = '<div class="note">Elige un día para ver el detalle.</div>';
+  if (u.dia) {
+    const r = porFecha.get(u.dia), pv = u.priv[u.dia];
+    if (!r || u.dia > S.maxFecha) det = `<div class="note">${u.dia > S.maxFecha ? 'Este día todavía no se carga desde DBGlobal.' : 'No hay captura para este día.'}</div>`;
+    else {
+      const it = (l, v) => `<div><span>${l}</span><b class="num">${v}</b></div>`;
+      det = `<div class="detail">${it('Venta total', money(r.venta_total_calc) + (r.venta_inferida ? ' *' : ''))}${it('Fudo (físico)', money(r.fudo))}${it('Rappi', money(r.rappi))}${it('Uber', money(r.uber))}${it('Efectivo', money(r.efectivo))}${it('Tarjeta', money(r.tarjeta))}${it('Transferencia', money(r.transfer))}
+      ${pv ? it('Sueldos', money(pv.sueldos)) + it('Gastos', money(pv.gastos)) + it('Venta neta', money(pv.venta_neta)) + it('Diferencia', money(pv.diferencia)) + it('Arqueo', money(pv.arqueo)) : ''}</div>
+      ${r.venta_inferida ? '<div class="note">* Venta Total vacía en la hoja: se calculó como Fudo + plataformas.</div>' : ''}${(r.flags || []).length ? `<div class="note">Avisos: ${esc(r.flags.join(', '))}</div>` : ''}`;
+    }
+  }
+  p.innerHTML = `<b>${esc(s.nombre)} · ${esc(mesLargo(u.mes))}</b><div class="days">${cells}</div>${det}`;
+  p.querySelectorAll('.dcell').forEach(b => b.onclick = () => { u.dia = u.dia === b.dataset.f ? null : b.dataset.f; pintarPanel(s); });
+}
+
+/* ====================== Canales ====================== */
+function vCanales() {
+  const u = S.ui.can = S.ui.can || { grupo: '' };
+  const filt = S.mix.filter(r => !u.grupo || r.grupo === u.grupo);
+  const meses = [...new Set(filt.map(r => r.mes))].sort().slice(-12).reverse();
+  const fila = m => { const rs = filt.filter(r => r.mes === m); const vt = rs.reduce((s, r) => s + (n(r.venta_total) || 0), 0), pl = rs.reduce((s, r) => s + (n(r.plataformas) || 0), 0);
+    const cob = rs.length ? rs.reduce((s, r) => s + (n(r.cobertura_canales_pct) || 0), 0) / rs.length : null;
+    return { m, vt, pl, p: vt ? 100 * pl / vt : null, cob }; };
+  const rows = meses.map(fila);
+  $('#view').innerHTML = `<div class="row"><select id="fGrupo" aria-label="Grupo">${opts(grupos(), u.grupo, 'Todos los grupos')}</select></div>
+  <div class="card"><h2>Venta física y plataformas · últimos 12 meses</h2><div class="scroll"><table>
+   <tr><th>Mes</th><th>Venta total</th><th>Plataformas</th><th>% plataformas</th><th>Cobertura de canales</th></tr>
+   ${rows.map(r => `<tr><td>${mesTxt(r.m)}</td><td class="num">${money(r.vt)}</td><td class="num">${money(r.pl)}</td><td class="num"><span class="bar" style="width:${Math.min(100, (r.p || 0) * 2)}px;background:var(--s2)"></span> ${r.p === null ? '—' : r.p.toFixed(1) + '%'}</td><td class="num">${r.cob === null ? '—' : Math.round(r.cob) + '%'} ${r.cob !== null && r.cob < 80 ? '<span style="color:var(--serious)">! parcial</span>' : ''}</td></tr>`).join('')}
+  </table></div><div class="note">Rappi y Uber aún no están completos en todos los meses y la captura de tarjeta/efectivo es parcial antes de 2025; por eso se muestra la cobertura.</div></div>`;
+  $('#fGrupo').onchange = e => { u.grupo = e.target.value; vCanales(); };
+}
+
+/* ====================== Faltantes (solo dueño) ====================== */
+function vFaltantes() {
+  const u = S.ui.fal = S.ui.fal || { mes: null };
+  const meses = [...new Set(S.falt.map(r => r.mes))].sort();
+  if (!meses.length) { $('#view').innerHTML = '<div class="empty">Sin datos.</div>'; return; }
+  u.mes = meses.includes(u.mes) ? u.mes : meses[meses.length - 1];
+  const rows = S.falt.filter(r => r.mes === u.mes && n(r.dias_dif_real) > 0).sort((a, b) => (n(a.faltante_real_acumulado) || 0) - (n(b.faltante_real_acumulado) || 0));
+  const todas = S.falt.filter(r => r.mes === u.mes), sinReal = todas.length - rows.length;
+  $('#view').innerHTML = `<div class="row"><select id="fMes" aria-label="Mes">${meses.slice().reverse().map(m => `<option value="${m}" ${m === u.mes ? 'selected' : ''}>${mesLargo(m)}</option>`).join('')}</select></div>
+  <div class="card"><h2>Diferencia de caja real · ${esc(mesLargo(u.mes))}</h2>
+  ${rows.length ? `<div class="scroll"><table><tr><th>Sucursal</th><th>Días con diferencia real</th><th>Diferencia neta real</th><th>Faltante acumulado</th><th>Días ≤ −350</th><th>Días ≤ −500</th></tr>
+   ${rows.map(r => `<tr><td>${esc(r.sucursal)} <span style="color:var(--ink2)">· ${esc(r.grupo)} ${esc(r.region)}</span></td><td class="num">${r.dias_dif_real}</td><td class="num">${money(r.diferencia_neta_real)}</td><td class="num">${(n(r.faltante_real_acumulado) || 0) < 0 ? '<span class="down">▼</span> ' : ''}${money(r.faltante_real_acumulado)}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>`).join('')}</table></div>`
+   : '<div class="empty">Este mes no tiene días con Diferencia real (propina ya restada).</div>'}
+  <div class="note">La Diferencia solo es real desde que se resta la propina: 24-nov-2026 en Juárez, Chemuyil, Torres e Industrial, y 25-nov-2026 en el resto. Antes de esa fecha incluye propina y no se usa para medir faltantes.${sinReal ? ` ${sinReal} sucursal(es) no tienen días reales en este mes.` : ''}</div></div>`;
+  $('#fMes').onchange = e => { u.mes = e.target.value; vFaltantes(); };
+}
+
+/* ====================== Captura ====================== */
+function vCaptura() {
+  const rows = S.captura.slice().sort((a, b) => (n(b.dias_rezago) || 0) - (n(a.dias_rezago) || 0));
+  const est = r => (n(r.dias_rezago) || 0) > 1 ? ['!', '--serious', 'Con rezago'] : (n(r.sin_dato_7d) > 0 ? ['◐', '--warn', 'Con días sin total'] : ['✓', '--good', 'Al corriente']);
+  $('#view').innerHTML = `<div class="card"><h2>Estado de captura · sucursales activas</h2><div class="scroll"><table>
+  <tr><th>Sucursal</th><th>Estado</th><th>Última fecha con dato</th><th>Rezago (días)</th><th>Sin total · 7 días</th><th>Ceros · 7 días</th></tr>
+  ${rows.map(r => { const [ic, c, lb] = est(r); return `<tr><td>${esc(r.sucursal)} <span style="color:var(--ink2)">· ${esc(r.grupo)} ${esc(r.region)}</span></td><td><span style="color:var(${c});font-weight:700">${ic}</span> ${lb}</td><td class="num">${esc((r.ultima_fecha_con_dato || '—').split('-').reverse().join('/'))}</td><td class="num">${r.dias_rezago ?? '—'}</td><td class="num">${r.sin_dato_7d}</td><td class="num">${r.ceros_7d}</td></tr>`; }).join('')}
+  </table></div><div class="note">El rezago se mide contra hoy (hora de Cancún). Mientras el envío automático desde DBGlobal no esté activo, todas las sucursales mostrarán el mismo rezago.</div></div>`;
+}
+
+/* ====================== Sesión ====================== */
+async function entrar() {
+  try {
+    $('#login').hidden = true; $('#app').hidden = false; $('#view').innerHTML = '<div class="empty">Cargando…</div>';
+    await cargar(); pintarEncabezado(); pintarTabs(); render();
+  } catch (e) {
+    await sb.auth.signOut();
+    $('#app').hidden = true; $('#login').hidden = false; $('#loginErr').textContent = e.message || String(e);
+  }
+}
+$('#loginForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('#loginErr').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+  $('#pw').value = '';
+  if (error) { $('#loginErr').textContent = 'Correo o contraseña incorrectos.'; return; }
+  entrar();
+});
+$('#btnSalir').onclick = async () => { await sb.auth.signOut(); S.ui = {}; $('#app').hidden = true; $('#login').hidden = false; };
+function mostrarPw() { $('#login').hidden = false; $('#app').hidden = true; $('#loginForm').hidden = true; $('#pwForm').hidden = false; }
+$('#pwForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('#pwErr').textContent = '';
+  if ($('#pw1').value !== $('#pw2').value) { $('#pwErr').textContent = 'Las contraseñas no coinciden.'; return; }
+  const { error } = await sb.auth.updateUser({ password: $('#pw1').value });
+  if (error) { $('#pwErr').textContent = 'No se pudo guardar: ' + error.message; return; }
+  $('#pw1').value = $('#pw2').value = ''; history.replaceState(null, '', location.pathname);
+  $('#pwForm').hidden = true; $('#loginForm').hidden = false; entrar();
+});
+$('#btnOlvide').onclick = async () => {
+  const em = $('#em').value.trim(); $('#loginErr').textContent = '';
+  if (!em) { $('#loginErr').textContent = 'Escribe tu correo arriba y vuelve a pulsar.'; return; }
+  await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
+  $('#loginErr').textContent = 'Si el correo está autorizado, recibirás un enlace para elegir contraseña.';
+};
+sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') mostrarPw(); });
+sb.auth.getSession().then(({ data }) => { if (data.session) { ENLACE_PW ? mostrarPw() : entrar(); } });
 </script>
 </body>
 </html>
