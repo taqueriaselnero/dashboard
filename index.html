@@ -9,7 +9,7 @@
 :root {
   color-scheme: light;
   --page: #f4f4f4; --surface: #ffffff; --ink: #191919; --ink2: #666666; --line: #e4e4e4; --line2: #cfcfcf;
-  --s1: #257de0; --s2: #f47230; --neutral: #d9d9d9;
+  --s1: #257de0; --s2: #f47230; --s3: #2a9d8f; --neutral: #d9d9d9;
   --good: #0aac23; --warn: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
   --hatch1: #e6e6e6; --hatch2: #f6f6f6;
 }
@@ -17,7 +17,7 @@
   :root {
     color-scheme: dark;
     --page: #111111; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #2c2c2c; --line2: #3d3d3d;
-    --s1: #338ced; --s2: #e76624; --neutral: #3a3a3a;
+    --s1: #338ced; --s2: #e76624; --s3: #34a898; --neutral: #3a3a3a;
     --hatch1: #333333; --hatch2: #202020;
   }
 }
@@ -108,6 +108,26 @@ svg text { fill: var(--ink2); font-size: 11px; }
 .detail div span { display: block; color: var(--ink2); font-size: 11px; }
 .empty { padding: 30px; text-align: center; color: var(--ink2); }
 @media (max-width: 640px) { .tl .name { width: 120px; min-width: 120px; font-size: 12px; } main { padding: 10px; } }
+
+/* v1.2 */
+.lnk { background: none; border: 0; padding: 0; color: var(--s1); text-decoration: underline; text-underline-offset: 2px; font: inherit; text-align: left; }
+.lnk:hover { color: var(--ink); }
+.grp .gl { position: sticky; left: 8px; display: inline-block; }
+h2.sec { font-size: 13px; color: var(--ink2); text-transform: uppercase; letter-spacing: .04em; margin: 18px 0 8px; }
+h2.sec span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.attn { list-style: none; margin: 0; padding: 0; }
+.attn li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); line-height: 1.45; }
+.attn li:last-child { border-bottom: 0; padding-bottom: 0; }
+.attn .ic { width: 18px; flex: none; text-align: center; font-weight: 700; }
+.two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+@media (max-width: 640px) { .two { grid-template-columns: 1fr; } }
+.read { margin: 0; font-size: 15px; line-height: 1.6; }
+.spark { vertical-align: middle; }
+tr.grprow td { text-align: left; background: var(--page); color: var(--ink2); font-size: 12px; font-weight: 700; padding: 5px 8px; }
+tr.clk { cursor: pointer; } tr.clk:hover td { background: color-mix(in srgb, var(--s1) 5%, transparent); }
+tr.subrow td { text-align: left; background: color-mix(in srgb, var(--s1) 4%, transparent); white-space: normal; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line2); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--surface); }
 </style>
 </head>
 <body>
@@ -175,11 +195,13 @@ const finMes = iso => { const [y, m] = iso.split('-').map(Number); return new Da
 
 const S = { rol: null, email: '', comp: [], tl: [], mix: [], falt: [], captura: [], ultima: null, maxFecha: null, tab: 'resumen', ui: {} };
 
+
 /* ====================== Datos ====================== */
-async function fetchAll(view, cols, order) {
+async function fetchAll(view, cols, order, filtro) {
   let out = [], from = 0; const step = 1000;
   for (;;) {
     let q = sb.from(view).select(cols);
+    if (filtro) q = filtro(q);
     for (const o of order) q = q.order(o);
     const { data, error } = await q.range(from, from + step - 1);
     if (error) throw error;
@@ -197,22 +219,83 @@ async function cargar() {
   S.rol = perf?.rol || null;
   if (!S.rol) throw new Error('Tu usuario todavía no tiene un perfil asignado. Pide acceso al administrador.');
   const dueno = S.rol === 'dueno';
-  const [comp, tl, mix, captura, mx, falt, ult] = await Promise.all([
+  const desde = addDias(isoHoyCancun(), -40);
+  const [comp, tl, mix, captura, mx, falt, ult, dia] = await Promise.all([
     fetchAll('v_comparativo_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias_con_venta,venta_total,prom_dia,var_pct_vs_mes_ant,var_pct_vs_anio_ant,mes_en_curso', ['mes', 'sucursal_id']),
     fetchAll('v_linea_tiempo_mes', 'sucursal_id,clave,sucursal,grupo,region,activa,periodo,indice_mes,inicio_de_anio,dias_calendario,dias_definitivo,dias_provisional,dias_cero,dias_sin_total,dias_sin_fila,venta_total_calc,estado_mes', ['periodo', 'sucursal_id']),
-    fetchAll('v_mix_canales_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,venta_total,fisico,plataformas,pct_plataformas,pct_efectivo,cobertura_canales_pct', ['mes', 'sucursal_id']),
+    fetchAll('v_canales_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_venta,venta_total,fisico,rappi,uber,plataformas,efectivo,tarjeta,transfer,cobertura_canales_pct', ['mes', 'sucursal_id']),
     sb.from('v_captura_estado').select('*').order('sucursal').then(r => { if (r.error) throw r.error; return r.data; }),
     sb.from('v_resumen_diario').select('fecha').order('fecha', { ascending: false }).limit(1).then(r => { if (r.error) throw r.error; return r.data; }),
     dueno ? fetchAll('v_faltantes_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_diferencia,dias_dif_real,diferencia_neta_real,dias_dif_real_menor_350,dias_dif_real_menor_500,faltante_real_acumulado,mes_mixto,fecha_corte_diferencia,diferencia_neta', ['mes', 'sucursal_id']) : Promise.resolve([]),
-    dueno ? sb.from('v_ultima_carga').select('*').then(r => r.data || []) : Promise.resolve([])
+    dueno ? sb.from('v_ultima_carga').select('*').then(r => r.data || []) : Promise.resolve([]),
+    fetchAll('v_resumen_diario', 'fecha,sucursal_id,sucursal,grupo,activa,venta_total_calc,estado', ['fecha', 'sucursal_id'], q => q.gte('fecha', desde))
   ]);
-  Object.assign(S, { comp, tl, mix, captura, falt, ultima: ult[0] || null, maxFecha: mx[0]?.fecha || null });
+  Object.assign(S, { comp, tl, mix, captura, falt, dia, ultima: ult[0] || null, maxFecha: mx[0]?.fecha || null, cache: {}, dif: {} });
+  S.meta = new Map();
+  tl.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: !!r.activa }); });
+  comp.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: true }); });
 }
 
 /* ====================== Utilidades de vista ====================== */
 const rezago = () => S.maxFecha ? Math.round((new Date(isoHoyCancun()) - new Date(S.maxFecha)) / 864e5) : null;
-const grupos = () => [...new Set(S.comp.map(r => r.grupo))].sort();
+/* Orden preferente (el de la base): Ñero Roo, Ñero Yuc, Ingrato y al final las cerradas; dentro de cada grupo, por id (= por clave) */
+const GORD = ['Ñero Roo', 'Ñero Yuc', 'Ingrato', 'Cerradas'];
+const meta = id => S.meta.get(id) || { id, nombre: '', grupo: '', region: '', activa: true };
+const gl = id => { const m = meta(id); return !m.activa ? 'Cerradas' : (m.grupo === 'Ñero' ? 'Ñero ' + m.region : m.grupo); };
+const rankG = l => { const i = GORD.indexOf(l); return i < 0 ? 2.5 : i; };
+const ord = id => rankG(gl(id)) * 1e4 + id;
+const porOrd = (a, b) => ord(a.sucursal_id ?? a.id) - ord(b.sucursal_id ?? b.id);
+const grupos = () => [...new Set([...S.meta.keys()].map(gl))].sort((a, b) => rankG(a) - rankG(b));
+/* pinta filas ya ordenadas con un renglón de encabezado cada vez que cambia el grupo */
+function filasPorGrupo(filas, colspan, fila) {
+  let ult = null, out = '';
+  filas.forEach(r => { const g = gl(r.sucursal_id ?? r.id); if (g !== ult) { out += `<tr class="grprow"><td colspan="${colspan}">${esc(g)}</td></tr>`; ult = g; } out += fila(r); });
+  return out;
+}
 function opts(list, sel, all) { return (all ? `<option value="">${all}</option>` : '') + list.map(v => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v)}</option>`).join(''); }
+const DIAS_L = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const DIAS_C = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const dow = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
+const fechaLarga = iso => { const [, m, d] = iso.split('-').map(Number); return DIAS_L[dow(iso)] + ' ' + d + ' ' + MESES[m - 1]; };
+const fechaCorta = iso => iso ? iso.split('-').reverse().join('/') : '—';
+const sumBy = (rows, f) => rows.reduce((s, r) => s + (n(r[f]) || 0), 0);
+const dv = (a, b) => (a && b) ? (a / b - 1) * 100 : null;
+const delta = v => v === null ? '—' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '▲' : '▼'}</span> ${pct(v)}`;
+const idxMes = m => +m.slice(0, 4) * 12 + +m.slice(5, 7);
+const mesAnt = m => { const [y, mm] = m.split('-').map(Number); return new Date(Date.UTC(y, mm - 2, 1)).toISOString().slice(0, 10); };
+const mesCorriente = () => S.maxFecha ? S.maxFecha.slice(0, 8) + '01' : null;
+const mesEnCurso = () => !!S.maxFecha && S.maxFecha < finMes(S.maxFecha);
+const neg = v => v === null || v === undefined ? '—' : (Number(v) < 0 ? '−' : '') + MXN.format(Math.abs(Number(v)));
+const niceMax = max => { const p = Math.pow(10, Math.floor(Math.log10(max))); return [1, 2, 2.5, 5, 10].find(x => x * p >= max) * p; };
+const fmtAx = v => { if (v === 0) return '0'; if (v >= 1e6) { const m = v / 1e6; return (Number.isInteger(m) ? m : m.toFixed(1)) + ' M'; } if (v >= 1e3) { const k = v / 1e3; return (Number.isInteger(k) ? k : k.toFixed(1)) + ' mil'; } return NUM.format(v); };
+const lnkSuc = (id, nombre) => `<button class="lnk" data-suc="${id}">${esc(nombre)}</button>`;
+
+function sucList() {
+  const m = new Map();
+  S.tl.forEach(r => { if (!m.has(r.sucursal_id)) m.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: r.activa }); });
+  S.comp.forEach(r => { if (!m.has(r.sucursal_id)) m.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: true }); });
+  return [...m.values()].sort(porOrd);
+}
+function selSucursal(id, elId, todas) {
+  const grp = new Map();
+  sucList().forEach(s => { const k = gl(s.id); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(s); });
+  return `<select id="${elId}" aria-label="Sucursal">${todas ? `<option value="">${todas}</option>` : ''}${[...grp].map(([k, ss]) => `<optgroup label="${esc(k)}">${ss.map(s => `<option value="${s.id}" ${s.id === id ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+function selMes(meses, sel, elId) {   // meses ascendente; se agrupan por año, el más reciente primero
+  const por = new Map();
+  meses.slice().reverse().forEach(m => { const y = m.slice(0, 4); if (!por.has(y)) por.set(y, []); por.get(y).push(m); });
+  return `<select id="${elId}" aria-label="Mes">${[...por].map(([y, ms]) => `<optgroup label="${y}">${ms.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${esc(mesLargo(m))}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+function ultFecha(id) { const c = S.captura.find(r => r.sucursal_id === id); return c ? c.ultima_fecha_con_dato : null; }
+/* días del mes en curso que todavía no llegan de DBGlobal para esa sucursal: son pendientes, no huecos */
+function pend(c) {
+  const maxM = mesCorriente();
+  if (!maxM || c.periodo !== maxM) return 0;
+  const ult = ultFecha(c.sucursal_id) || S.maxFecha, fin = finMes(c.periodo), hoy = isoHoyCancun();
+  const hasta = fin < hoy ? fin : hoy;
+  return Math.max(0, Math.round((new Date(hasta) - new Date(ult)) / 864e5));
+}
+const sinFilaReal = c => Math.max(0, (n(c.dias_sin_fila) || 0) - pend(c));
 
 function pintarEncabezado() {
   const r = rezago(), p = $('#pillDatos');
@@ -229,127 +312,257 @@ document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip]'))
 document.addEventListener('focusin', e => { const t = e.target.closest('[data-tip]'); if (t) { const b = t.getBoundingClientRect(); tip.textContent = t.dataset.tip; tip.style.display = 'block'; tip.style.left = b.left + 'px'; tip.style.top = (b.bottom + 6) + 'px'; } });
 document.addEventListener('focusout', () => { tip.style.display = 'none'; });
 
+/* ====================== Gráficas (SVG) ====================== */
+/* ancho de dibujo = ancho real disponible, para que los textos se vean del tamaño normal también en celular */
+const chartW = half => { const w = Math.max(300, (document.querySelector('#view')?.clientWidth || 1000) - 72); return Math.round(half && innerWidth > 900 ? (w - 16) / 2 : Math.min(w, 1180)); };
+const cadaN = bw => Math.max(1, Math.ceil(17 / bw));
+/* barras: items = [{v, tip, lbl, yr, m(clic), parcial, sel, fill, vlbl}] */
+function barSvg(items, o = {}) {
+  const W = o.W || chartW(o.half), H = o.H || 250, L = 52, B = 34, T = o.vlabels ? 22 : 10, bw = (W - L) / items.length, uid = o.id || 'hat', ev = cadaN(bw);
+  const max = Math.max(...items.map(s => s.v || 0), 1), nice = niceMax(max), y = v => T + (H - T - B) * (1 - v / nice);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = nice * i / 4; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtAx(v)}</text>`; }
+  let bars = '';
+  items.forEach((s, i) => {
+    const x = L + i * bw + bw * 0.15, w = bw * 0.7, top = y(s.v || 0), r = Math.min(4, w / 2), col = s.fill || 'var(--s1)';
+    bars += `<g data-tip="${esc(s.tip || '')}"${s.m ? ` class="bg" data-m="${s.m}" style="cursor:pointer"` : ''}><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - B - T}" fill="transparent"/>`;
+    if (s.v) bars += `<path d="M${x} ${H - B} V${top + r} Q${x} ${top} ${x + r} ${top} H${x + w - r} Q${x + w} ${top} ${x + w} ${top + r} V${H - B} Z" fill="${s.parcial ? `url(#${uid})` : col}" stroke="${s.sel ? 'var(--ink)' : (s.parcial ? col : 'none')}" stroke-width="${s.sel ? 2 : 1}"/>`;
+    bars += '</g>';
+    if (s.vlbl && s.v) bars += `<text x="${x + w / 2}" y="${top - 5}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${esc(s.vlbl)}</text>`;
+    if (s.lbl !== undefined && (i % ev === 0 || s.yr)) bars += `<text x="${x + w / 2}" y="${H - B + 13}" text-anchor="middle">${esc(s.lbl)}</text>`;
+    if (s.yr) bars += `<line x1="${L + i * bw}" x2="${L + i * bw}" y1="${H - B}" y2="${H - 2}" stroke="var(--line2)"/><text x="${L + i * bw + 4}" y="${H - 5}" style="font-weight:700;fill:var(--ink)">${esc(s.yr)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.aria || '')}"><defs><pattern id="${uid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--surface)"/><rect width="3" height="6" fill="var(--s1)"/></pattern></defs>${g}${bars}</svg>`;
+}
+
+/* barras apiladas: items = [{lbl, yr, vals:{k:v}, tip}], keys = [[k, color, nombre]] */
+function stackSvg(items, keys, o = {}) {
+  const W = o.W || chartW(o.half), H = o.H || 260, L = 52, B = 34, T = 10, bw = (W - L) / items.length, ev = cadaN(bw);
+  const tot = it => keys.reduce((s, [k]) => s + (it.vals[k] || 0), 0);
+  const max = Math.max(...items.map(tot), 1), nice = niceMax(max), y = v => T + (H - T - B) * (1 - v / nice);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = nice * i / 4; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtAx(v)}</text>`; }
+  let bars = '';
+  items.forEach((it, i) => {
+    const x = L + i * bw + bw * 0.15, w = bw * 0.7; let acc = 0;
+    bars += `<g data-tip="${esc(it.tip || '')}"><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - B - T}" fill="transparent"/>`;
+    keys.forEach(([k, col]) => { const v = it.vals[k] || 0; if (v <= 0) return; const y1 = y(acc + v), y0 = y(acc); bars += `<rect x="${x}" y="${y1}" width="${w}" height="${Math.max(0, y0 - y1)}" fill="${col}" stroke="var(--surface)" stroke-width="2"/>`; acc += v; });
+    bars += '</g>';
+    if (it.lbl !== undefined && (i % ev === 0 || it.yr)) bars += `<text x="${x + w / 2}" y="${H - B + 13}" text-anchor="middle">${esc(it.lbl)}</text>`;
+    if (it.yr) bars += `<line x1="${L + i * bw}" x2="${L + i * bw}" y1="${H - B}" y2="${H - 2}" stroke="var(--line2)"/><text x="${L + i * bw + 4}" y="${H - 5}" style="font-weight:700;fill:var(--ink)">${esc(it.yr)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.aria || '')}">${g}${bars}</svg>`;
+}
+
+/* líneas por año (ene–dic): series = [{name, color, w, dash, pts:[12 valores|null], parcial:índice|null}] */
+function lineYearsSvg(series, o = {}) {
+  const W = o.W || chartW(o.half), H = 260, L = 52, B = 26, T = 12, R = W < 520 ? 34 : 48, cw = (W - L - R) / 12, px = i => L + cw * (i + 0.5);
+  const all = series.flatMap(s => s.pts.filter(v => v !== null)), nice = niceMax(Math.max(...all, 1)), y = v => T + (H - T - B) * (1 - v / nice);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = nice * i / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtAx(v)}</text>`; }
+  for (let i = 0; i < 12; i++) g += `<text x="${px(i)}" y="${H - 8}" text-anchor="middle">${cw < 30 ? MESES[i][0] : MESES[i]}</text>`;
+  let lines = '', ends = [];
+  series.slice().reverse().forEach(s => {   // el año en curso se dibuja al final (arriba)
+    let d = '', pen = false;
+    s.pts.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${px(i)} ${y(v)} `; pen = true; });
+    lines += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+    s.pts.forEach((v, i) => { if (v === null) return; const par = s.parcial === i; lines += `<circle cx="${px(i)}" cy="${y(v)}" r="${s.w > 2 ? 3.5 : 2.5}" fill="${par ? 'var(--surface)' : s.color}" stroke="${s.color}" stroke-width="${par ? 2 : 0}"/>`; });
+    const li = s.pts.map((v, i) => v === null ? -1 : i).filter(i => i >= 0).pop();
+    if (li !== undefined) ends.push({ y: y(s.pts[li]), x: px(li), name: s.name });
+  });
+  let lab = '', prev = -99;
+  ends.sort((a, b) => a.y - b.y).forEach(e => { if (e.y - prev >= 13) { lab += `<text x="${e.x + 8}" y="${e.y + 4}" style="fill:var(--ink);font-weight:600">${esc(e.name)}</text>`; prev = e.y; } });
+  let hit = '';
+  for (let i = 0; i < 12; i++) hit += `<rect x="${L + cw * i}" y="${T}" width="${cw}" height="${H - B - T}" fill="transparent" data-tip="${esc(MESES_L[i] + '\n' + series.map(s => `${s.name}: ${s.pts[i] === null ? '—' : money(s.pts[i])}${s.parcial === i ? ' (parcial)' : ''}`).join('\n'))}"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.aria || '')}">${g}${lines}${lab}${hit}</svg>`;
+}
+function legendLines(series) {
+  return `<div class="legend">${series.map(s => `<span><svg width="26" height="8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" stroke="${s.color}" stroke-width="${s.w}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linecap="round"/></svg> ${esc(s.name)}</span>`).join('')}<span>El círculo vacío es el mes en curso (parcial)</span></div>`;
+}
+function spark(vals) {
+  const v = vals.filter(x => x !== null); if (v.length < 2) return '';
+  const w = 90, h = 22, mn = Math.min(...v), mx = Math.max(...v), rng = (mx - mn) || 1;
+  const pts = vals.map((x, i) => x === null ? null : [2 + (w - 4) * i / (vals.length - 1), h - 3 - (h - 6) * (x - mn) / rng]);
+  let d = '', pen = false; pts.forEach(p => { if (!p) { pen = false; return; } d += `${pen ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)} `; pen = true; });
+  const last = pts.filter(Boolean).pop();
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--s1)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.4" fill="var(--s1)"/></svg>`;
+}
+
 /* ====================== Pestañas ====================== */
-const TABS = [['resumen', 'Resumen'], ['tiempo', 'Línea del tiempo'], ['canales', 'Canales'], ['faltantes', 'Faltantes', 'dueno'], ['captura', 'Captura']];
+const TABS = [['resumen', 'Resumen'], ['sucursal', 'Sucursal'], ['tiempo', 'Línea del tiempo'], ['canales', 'Canales'], ['faltantes', 'Faltantes', 'dueno'], ['captura', 'Captura']];
 function pintarTabs() {
   $('#tabs').innerHTML = TABS.filter(t => !t[2] || S.rol === 'dueno').map(t => `<button role="tab" data-tab="${t[0]}" aria-selected="${S.tab === t[0]}">${t[1]}</button>`).join('');
 }
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { S.tab = b.dataset.tab; pintarTabs(); render(); } });
-function render() { ({ resumen: vResumen, tiempo: vTiempo, canales: vCanales, faltantes: vFaltantes, captura: vCaptura })[S.tab](); }
+function irA(tab) { S.tab = tab; pintarTabs(); render(); window.scrollTo(0, 0); }
+function irSucursal(id) { (S.ui.suc = S.ui.suc || {}).id = id; irA('sucursal'); }
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) irA(b.dataset.tab); });
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-suc]'); if (a) { irSucursal(+a.dataset.suc); return; }
+  const g = e.target.closest('[data-go]'); if (g) irA(g.dataset.go);
+});
+function render() { ({ resumen: vResumen, sucursal: vSucursal, tiempo: vTiempo, canales: vCanales, faltantes: vFaltantes, captura: vCaptura })[S.tab](); }
+let _w = innerWidth, _rt;
+addEventListener('resize', () => { clearTimeout(_rt); _rt = setTimeout(() => { if (Math.abs(innerWidth - _w) > 40 && !$('#app').hidden && S.comp.length) { _w = innerWidth; render(); } }, 250); });
 
 /* ====================== Resumen ====================== */
-function agrega(rows) { const v = rows.reduce((s, r) => s + (n(r.venta_total) || 0), 0), d = rows.reduce((s, r) => s + (n(r.dias_con_venta) || 0), 0); return { venta: v, dias: d, prom: d ? v / d : null }; }
+function agrega(rows) { const v = sumBy(rows, 'venta_total'), d = sumBy(rows, 'dias_con_venta'); return { venta: v, dias: d, prom: d ? v / d : null }; }
+
+/* lo más reciente: último día completo y últimos 7 días (independiente del mes elegido) */
+function recientes() {
+  const act = S.dia.filter(r => r.activa), nAct = S.captura.length;
+  const porF = new Map();
+  act.forEach(r => { if (!porF.has(r.fecha)) porF.set(r.fecha, { v: 0, k: new Set() }); const o = porF.get(r.fecha); o.v += n(r.venta_total_calc) || 0; if (r.venta_total_calc !== null) o.k.add(r.sucursal_id); });
+  const fechas = [...porF.keys()].sort(); if (!fechas.length) return null;
+  const compl = fechas.filter(f => porF.get(f).k.size >= nAct);
+  const ref = compl.length ? compl[compl.length - 1] : fechas[fechas.length - 1];
+  const sem = hasta => { let s = 0, c = 0; for (let i = 0; i < 7; i++) { const f = addDias(hasta, -i); if (porF.has(f)) { s += porF.get(f).v; c++; } } return { s, c }; };
+  return { ref, dia: porF.get(ref).v, prev: porF.has(addDias(ref, -7)) ? porF.get(addDias(ref, -7)).v : null, nSuc: porF.get(ref).k.size, nAct, s7: sem(ref), s7p: sem(addDias(ref, -7)) };
+}
+
+const UMBRAL_CAIDA = 15;   // % de caída vs el mismo mes del año anterior para avisar
+function atencion(mesRef) {
+  const it = [];
+  const L = (rows, f) => rows.map(f).join(', ');
+  // 1. captura atrasada
+  const rz = S.captura.filter(r => (n(r.dias_rezago) || 0) > 1).sort(porOrd);
+  if (rz.length) it.push(['!', '--serious', `<b>${rz.length} sucursal${rz.length > 1 ? 'es' : ''} con rezago de captura</b> (su último día cargado es ${fechaCorta(rz.map(r => r.ultima_fecha_con_dato).sort()[0])}): ${L(rz, r => lnkSuc(r.sucursal_id, r.sucursal))}. Sus ventas más recientes todavía no cuentan en los totales.`]);
+  else it.push(['✓', '--good', '<b>Todas las sucursales activas están al corriente</b> en la captura.']);
+  // 2. días sin captura (huecos reales) este mes y el anterior
+  const maxM = mesCorriente();
+  if (maxM) {
+    const hu = S.tl.filter(r => r.activa && (r.periodo === maxM || r.periodo === mesAnt(maxM)) && sinFilaReal(r) > 0).sort(porOrd);
+    const por = new Map(); hu.forEach(r => por.set(r.sucursal_id, { nombre: r.sucursal, d: (por.get(r.sucursal_id)?.d || 0) + sinFilaReal(r) }));
+    if (por.size) it.push(['!', '--serious', `<b>Días sin captura</b> en ${mesTxt(mesAnt(maxM))} y ${mesTxt(maxM)}: ${[...por].map(([id, o]) => `${lnkSuc(id, o.nombre)} (${o.d})`).join(', ')}.`]);
+  }
+  // 3. faltantes de caja (solo dueño)
+  if (S.rol === 'dueno' && S.falt.length) {
+    const fm = [...new Set(S.falt.filter(r => n(r.dias_dif_real) > 0).map(r => r.mes))].sort().pop();
+    if (fm) {
+      const rs = S.falt.filter(r => r.mes === fm && n(r.dias_dif_real) > 0 && (n(r.faltante_real_acumulado) || 0) < 0).sort((a, b) => n(a.faltante_real_acumulado) - n(b.faltante_real_acumulado));
+      const graves = rs.filter(r => n(r.dias_dif_real_menor_500) > 0).length;
+      if (rs.length) it.push([graves ? '▼' : '!', graves ? '--critical' : '--warn', `<b>Faltantes de caja en ${mesLargo(fm)}:</b> ${L(rs.slice(0, 3), r => `${lnkSuc(r.sucursal_id, r.sucursal)} ${neg(r.faltante_real_acumulado)}`)}${rs.length > 3 ? ` y ${rs.length - 3} más` : ''}. ${graves ? `${graves} sucursal${graves > 1 ? 'es tienen' : ' tiene'} al menos un día de −$500 o peor. ` : ''}<button class="lnk" data-go="faltantes">Ver detalle</button>`]);
+    }
+  }
+  // 4. caídas fuertes vs año anterior
+  const ref = S.comp.filter(r => r.mes === mesRef && n(r.var_pct_vs_anio_ant) !== null && n(r.var_pct_vs_anio_ant) <= -UMBRAL_CAIDA).sort(porOrd);
+  if (ref.length) it.push(['▼', '--critical', `<b>Venden ${UMBRAL_CAIDA}% o más por debajo del mismo mes del año pasado</b> (promedio por día, ${mesTxt(mesRef)}): ${L(ref, r => `${lnkSuc(r.sucursal_id, r.sucursal)} (${pct(n(r.var_pct_vs_anio_ant))})`)}.`]);
+  // 5. plataformas pendientes del mes en curso
+  if (maxM && mesEnCurso()) {
+    const pl = S.mix.filter(r => r.mes === maxM);
+    if (pl.length && sumBy(pl, 'plataformas') === 0) it.push(['○', '--ink2', `<b>Rappi y Uber de ${mesLargo(maxM)} todavía no se cargan.</b> La venta por plataforma del mes se verá incompleta hasta que se cargue.`]);
+  }
+  return it;
+}
+
 function vResumen() {
   const u = S.ui.res = S.ui.res || { grupo: '', mes: null, tabla: false };
-  const filt = S.comp.filter(r => !u.grupo || r.grupo === u.grupo);
+  const filt = S.comp.filter(r => !u.grupo || gl(r.sucursal_id) === u.grupo);
   const topeMes = S.maxFecha ? S.maxFecha.slice(0, 8) + '01' : '9999-12-01';
   const meses = [...new Set(filt.map(r => r.mes))].filter(m => m <= topeMes).sort();
   if (!meses.length) { $('#view').innerHTML = '<div class="empty">Sin datos para mostrar.</div>'; return; }
   const maxMes = meses[meses.length - 1];
   u.mes = meses.includes(u.mes) ? u.mes : maxMes;
   const cur = agrega(filt.filter(r => r.mes === u.mes));
-  const prevM = (() => { const [y, m] = u.mes.split('-').map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10); })();
-  const prevY = (() => { const [y, m] = u.mes.split('-').map(Number); return `${y - 1}-${String(m).padStart(2, '0')}-01`; })();
+  const prevM = mesAnt(u.mes), prevY = `${+u.mes.slice(0, 4) - 1}-${u.mes.slice(5, 7)}-01`;
   const pm = agrega(filt.filter(r => r.mes === prevM)), py = agrega(filt.filter(r => r.mes === prevY));
-  const dv = (a, b) => a && b ? (a / b - 1) * 100 : null;
   const dMes = dv(cur.prom, pm.prom), dAnio = dv(cur.prom, py.prom);
   const enCurso = u.mes === maxMes && S.maxFecha && S.maxFecha < finMes(u.mes);
-  const delta = v => v === null ? '—' : `<span class="${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '▲' : '▼'}</span> ${pct(v)}`;
 
-  // barras: últimos 24 meses, eje continuo
+  // lo más reciente
+  const rc = recientes();
+  const sem = rc && rc.s7.c === 7 && rc.s7p.c === 7 ? dv(rc.s7.s, rc.s7p.s) : null;
+  const recHtml = rc ? `
+  <h2 class="sec">Lo más reciente <span>· no depende del mes que elijas abajo</span></h2>
+  <div class="grid">
+    <div class="card kpi"><div class="lbl">Último día completo · ${esc(fechaLarga(rc.ref))}</div><div class="val num">${money(rc.dia)}</div><div class="sub">${rc.prev !== null ? `${delta(dv(rc.dia, rc.prev))} vs el ${esc(DIAS_L[dow(rc.ref)])} anterior (${money(rc.prev)})` : 'Sin día comparable'}</div></div>
+    <div class="card kpi"><div class="lbl">Últimos 7 días · al ${esc(fechaCorta(rc.ref))}</div><div class="val num">${money(rc.s7.s)}</div><div class="sub">${sem !== null ? `${delta(sem)} vs los 7 días anteriores (${money(rc.s7p.s)})` : 'Sin 14 días completos para comparar'}</div></div>
+  </div>
+  <div class="note" style="margin:-6px 0 14px">“Último día completo” es el más reciente con las ${rc.nAct} sucursales cargadas. Los últimos 7 días pueden ajustarse mientras se confirman (en la línea del tiempo aparecen como provisionales).</div>` : '';
+
+  // atención
+  const at = atencion(maxMes);
+  const atHtml = `<div class="card" style="margin-bottom:16px"><h2>Qué requiere atención</h2><ul class="attn">${at.map(([ic, c, h]) => `<li><span class="ic" style="color:var(${c})">${ic}</span><span>${h}</span></li>`).join('')}</ul></div>`;
+
+  // barras: últimos 24 meses
   const serie = meses.slice(-24).map(m => ({ mes: m, ...agrega(filt.filter(r => r.mes === m)) }));
-  const W = 1000, H = 250, L = 56, B = 34, T = 10, bw = (W - L) / serie.length;
-  const max = Math.max(...serie.map(s => s.venta), 1);
-  const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); const k = [1, 2, 2.5, 5, 10].find(x => x * p >= max); return k * p; })();
-  const y = v => T + (H - T - B) * (1 - v / nice);
-  let g = '';
-  for (let i = 0; i <= 4; i++) { const v = nice * i / 4; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + ' M' : NUM.format(v / 1e3) + ' mil'}</text>`; }
-  let bars = '';
-  serie.forEach((s, i) => {
-    const x = L + i * bw + bw * 0.15, w = bw * 0.7, parcial = s.mes === maxMes && enCurso, sel = s.mes === u.mes;
-    const top = y(s.venta), h = H - B - top;
-    const tipTxt = `${mesLargo(s.mes)}${parcial ? ' (parcial)' : ''}\nVenta: ${money(s.venta)}\nProm. por sucursal-día: ${money(s.prom)}`;
-    bars += `<g data-tip="${esc(tipTxt)}" class="bg" data-m="${s.mes}" style="cursor:pointer"><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - B - T}" fill="transparent"/>
-      <path d="M${x} ${H - B} V${top + 4} Q${x} ${top} ${x + 4} ${top} H${x + w - 4} Q${x + w} ${top} ${x + w} ${top + 4} V${H - B} Z" fill="${parcial ? 'url(#hat)' : 'var(--s1)'}" stroke="${sel ? 'var(--ink)' : (parcial ? 'var(--s1)' : 'none')}" stroke-width="${sel ? 2 : 1}"/></g>`;
-    const mm = +s.mes.split('-')[1];
-    bars += `<text x="${x + w / 2}" y="${H - B + 13}" text-anchor="middle">${MESES[mm - 1][0]}</text>`;
-    if (mm === 1 || i === 0) bars += `<line x1="${L + i * bw}" x2="${L + i * bw}" y1="${H - B}" y2="${H - 2}" stroke="var(--line2)"/><text x="${L + i * bw + 4}" y="${H - 5}" style="font-weight:700;fill:var(--ink)">${s.mes.slice(0, 4)}</text>`;
-  });
+  const items = serie.map((s, i) => { const mm = +s.mes.split('-')[1], parcial = s.mes === maxMes && enCurso; return { v: s.venta, m: s.mes, lbl: MESES[mm - 1][0], yr: (mm === 1 || i === 0) ? s.mes.slice(0, 4) : null, parcial, sel: s.mes === u.mes, tip: `${mesLargo(s.mes)}${parcial ? ' (parcial)' : ''}\nVenta: ${money(s.venta)}\nProm. por sucursal-día: ${money(s.prom)}` }; });
   const tabla = u.tabla ? `<div class="scroll"><table><tr><th>Mes</th><th>Venta total</th><th>Prom. por sucursal-día</th></tr>${serie.slice().reverse().map(s => `<tr><td>${mesTxt(s.mes)}</td><td class="num">${money(s.venta)}</td><td class="num">${money(s.prom)}</td></tr>`).join('')}</table></div>` : '';
 
-  // tabla de sucursales del mes
-  const filas = filt.filter(r => r.mes === u.mes).sort((a, b) => n(b.venta_total) - n(a.venta_total));
+  // sucursales del mes
+  const filas = filt.filter(r => r.mes === u.mes).sort(porOrd);
   const mx = Math.max(...filas.map(r => n(r.venta_total) || 0), 1);
+  const ult12 = Array.from({ length: 12 }, (_, i) => { const [y, m] = u.mes.split('-').map(Number); return new Date(Date.UTC(y, m - 1 - (11 - i), 1)).toISOString().slice(0, 10); });
+  const tend = id => spark(ult12.map(m => { const r = S.comp.find(x => x.sucursal_id === id && x.mes === m); return r && n(r.dias_con_venta) > 0 ? n(r.prom_dia) : null; }));
+  const nSuc = filas.filter(r => n(r.venta_total) > 0).length, maxD = Math.max(0, ...filas.map(r => n(r.dias_con_venta) || 0));
+
   $('#view').innerHTML = `
+  ${atHtml}
+  ${recHtml}
+  <h2 class="sec">Mes seleccionado</h2>
   <div class="row">
     <select id="fGrupo" aria-label="Grupo">${opts(grupos(), u.grupo, 'Todos los grupos')}</select>
-    <select id="fMes" aria-label="Mes">${meses.slice().reverse().map(m => `<option value="${m}" ${m === u.mes ? 'selected' : ''}>${mesLargo(m)}</option>`).join('')}</select>
+    ${selMes(meses, u.mes, 'fMes')}
     ${enCurso ? '<span class="pill"><span class="ic" style="color:var(--warn)">◐</span> Mes en curso: se compara por promedio diario</span>' : ''}
   </div>
   <div class="grid">
-    <div class="card kpi"><div class="lbl">Venta total · ${esc(mesLargo(u.mes))}</div><div class="val num">${money(cur.venta)}</div><div class="sub">${NUM.format(cur.dias)} días-sucursal con venta</div></div>
+    <div class="card kpi"><div class="lbl">Venta total · ${esc(mesLargo(u.mes))}</div><div class="val num">${money(cur.venta)}</div><div class="sub">${nSuc} sucursales con venta · hasta ${maxD} día${maxD === 1 ? '' : 's'}</div></div>
     <div class="card kpi"><div class="lbl">Promedio por sucursal-día</div><div class="val num">${money(cur.prom)}</div><div class="sub">Mes anterior ${money(pm.prom)}</div></div>
     <div class="card kpi"><div class="lbl">Vs. mes anterior (prom. diario)</div><div class="val num">${delta(dMes)}</div><div class="sub">${esc(mesTxt(prevM))}</div></div>
     <div class="card kpi"><div class="lbl">Vs. mismo mes del año anterior</div><div class="val num">${delta(dAnio)}</div><div class="sub">${esc(mesTxt(prevY))}</div></div>
   </div>
   <div class="card" style="margin-bottom:16px">
     <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Venta total por mes · últimos ${serie.length} meses</h2><span class="grow"></span><button class="btn" id="btnTabla">${u.tabla ? 'Ver gráfica' : 'Ver tabla'}</button></div>
-    ${u.tabla ? tabla : `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Venta total por mes">
-      <defs><pattern id="hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--surface)"/><rect width="3" height="6" fill="var(--s1)"/></pattern></defs>${g}${bars}</svg>
+    ${u.tabla ? tabla : `${barSvg(items, { id: 'hatR', aria: 'Venta total por mes' })}
       <div class="legend"><span><i style="width:12px;height:12px;border-radius:3px;background:var(--s1);display:inline-block"></i> Venta total del mes</span>${enCurso ? '<span><i style="width:12px;height:12px;border-radius:3px;display:inline-block;background:repeating-linear-gradient(45deg,var(--s1) 0 3px,var(--surface) 3px 6px);border:1px solid var(--s1)"></i> Mes en curso (parcial)</span>' : ''}<span>Clic en una barra para cambiar de mes</span></div>`}
     <div class="note">La venta del mes usa Venta Total y, cuando falta, Fudo más plataformas.</div>
   </div>
   <div class="card"><h2>Sucursales · ${esc(mesLargo(u.mes))}</h2><div class="scroll"><table>
-    <tr><th>Sucursal</th><th>Venta total</th><th></th><th>Prom. por día</th><th>Vs. mes ant.</th><th>Vs. año ant.</th></tr>
-    ${filas.map(r => `<tr><td>${esc(r.sucursal)} <span style="color:var(--ink2)">· ${esc(r.grupo)} ${esc(r.region)}</span></td><td class="num">${money(r.venta_total)}</td><td style="width:120px"><span class="bar" style="width:${Math.round(100 * (n(r.venta_total) || 0) / mx)}px"></span></td><td class="num">${money(r.prom_dia)}</td><td class="num">${delta(n(r.var_pct_vs_mes_ant))}</td><td class="num">${delta(n(r.var_pct_vs_anio_ant))}</td></tr>`).join('')}
-  </table></div></div>`;
+    <tr><th>Sucursal</th><th>Venta total</th><th></th><th>Prom. por día</th><th>Vs. mes ant.</th><th>Vs. año ant.</th><th>Tendencia 12 meses</th></tr>
+    ${filasPorGrupo(filas, 7, r => `<tr><td>${lnkSuc(r.sucursal_id, r.sucursal)}</td><td class="num">${money(r.venta_total)}</td><td style="width:120px"><span class="bar" style="width:${Math.round(100 * (n(r.venta_total) || 0) / mx)}px"></span></td><td class="num">${money(r.prom_dia)}</td><td class="num">${delta(n(r.var_pct_vs_mes_ant))}</td><td class="num">${delta(n(r.var_pct_vs_anio_ant))}</td><td>${tend(r.sucursal_id)}</td></tr>`)}
+  </table></div><div class="note">Las sucursales van en el orden de la base (Ñero Roo, Ñero Yuc, Ingrato, cerradas). Haz clic en el nombre de una sucursal para ver su historia completa. La tendencia muestra el promedio por día de los últimos 12 meses.</div></div>`;
   $('#fGrupo').onchange = e => { u.grupo = e.target.value; vResumen(); };
   $('#fMes').onchange = e => { u.mes = e.target.value; vResumen(); };
   $('#btnTabla').onclick = () => { u.tabla = !u.tabla; vResumen(); };
   document.querySelectorAll('.bg').forEach(b => b.onclick = () => { u.mes = b.dataset.m; vResumen(); });
 }
-
 /* ====================== Línea del tiempo ====================== */
 const ESTADO_MES = { completo: ['✓', 'Completo'], provisional: ['◐', 'Con días provisionales'], incompleto: ['!', 'Con días sin total'], hueco: ['✕', 'Con días sin captura'], cerrado: ['–', 'Sin venta (cerrado)'], pendiente: ['○', 'Pendiente de carga'] };
 const ESTADO_DIA = { definitivo: ['✓', 'Definitivo'], provisional: ['◐', 'Provisional (últimos 7 días)'], cero: ['–', 'Sin venta / cerrado'], sin_total: ['!', 'Sin Venta Total'], sin_dato: ['○', 'Sin dato'], sin_fila: ['✕', 'Sin captura'], pendiente: ['○', 'Pendiente de carga'] };
 
-function estadoUI(c) {   // ajusta los días posteriores a la última carga: son "pendientes", no huecos
-  const maxM = S.maxFecha ? S.maxFecha.slice(0, 8) + '01' : null;
+function estadoUI(c) {   // los días posteriores a la última captura de esa sucursal son "pendientes", no huecos
+  const maxM = mesCorriente();
   if (!maxM) return c.estado_mes;
   if (c.periodo > maxM) return 'pendiente';
-  if (c.periodo === maxM && c.estado_mes === 'hueco') {
-    const fin = finMes(c.periodo), hasta = fin < isoHoyCancun() ? fin : isoHoyCancun();
-    const despues = Math.max(0, Math.round((new Date(hasta) - new Date(S.maxFecha)) / 864e5));
-    if (c.dias_sin_fila <= despues) return c.dias_sin_total > 0 ? 'incompleto' : (c.dias_provisional > 0 ? 'provisional' : 'completo');
-  }
+  if (c.periodo === maxM && c.estado_mes === 'hueco' && sinFilaReal(c) === 0) return c.dias_sin_total > 0 ? 'incompleto' : (c.dias_provisional > 0 ? 'provisional' : 'completo');
   return c.estado_mes;
 }
+function numCelda(c, e) { const v = e === 'hueco' ? sinFilaReal(c) : e === 'incompleto' ? n(c.dias_sin_total) : e === 'provisional' ? n(c.dias_provisional) : 0; return v > 0 && v < 100 ? String(v) : null; }
 
 function vTiempo() {
   const u = S.ui.tl = S.ui.tl || { grupo: '', todo: false, cerrados: new Set(), abierta: null, mes: null, dia: null, dias: null, priv: null };
   const sucs = new Map();
   S.tl.forEach(r => { if (!sucs.has(r.sucursal_id)) sucs.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: r.activa, meses: new Map() }); sucs.get(r.sucursal_id).meses.set(r.periodo, r); });
-  let lista = [...sucs.values()].filter(s => !u.grupo || s.grupo === u.grupo);
+  let lista = [...sucs.values()].filter(s => !u.grupo || gl(s.id) === u.grupo);
   const todosMeses = [...new Set(S.tl.map(r => r.periodo))].sort();
   const eje = u.todo ? todosMeses : todosMeses.slice(-36);
   // agrupar por grupo/región
   const porGrp = new Map();
-  lista.sort((a, b) => (a.grupo + a.region + a.nombre).localeCompare(b.grupo + b.region + b.nombre, 'es'));
-  lista.forEach(s => { const k = s.grupo + ' · ' + s.region; if (!porGrp.has(k)) porGrp.set(k, []); porGrp.get(k).push(s); });
+  lista.sort(porOrd);
+  lista.forEach(s => { const k = gl(s.id); if (!porGrp.has(k)) porGrp.set(k, []); porGrp.get(k).push(s); });
 
   const hd = `<div class="hd"><div class="name"><b>Sucursal</b></div><div class="strip" style="padding-top:0">${eje.map(m => { const mm = +m.split('-')[1]; return `<div class="hdcell ${mm === 1 || m === eje[0] ? 'yr' : ''}"><b>${mm === 1 || m === eje[0] ? m.slice(0, 4) : ''}</b>${MESES[mm - 1][0]}</div>`; }).join('')}</div></div>`;
   let body = '';
   for (const [k, ss] of porGrp) {
     const cerrado = u.cerrados.has(k);
-    body += `<button class="grp" data-g="${esc(k)}" aria-expanded="${!cerrado}"><span class="chev ${cerrado ? '' : 'o'}">▶</span> ${esc(k)} <span style="color:var(--ink2);font-weight:400">· ${ss.length} sucursal${ss.length > 1 ? 'es' : ''}</span></button>`;
+    body += `<button class="grp" data-g="${esc(k)}" aria-expanded="${!cerrado}"><span class="gl"><span class="chev ${cerrado ? '' : 'o'}">▶</span> ${esc(k)} <span style="color:var(--ink2);font-weight:400">· ${ss.length} sucursal${ss.length > 1 ? 'es' : ''}</span></span></button>`;
     if (cerrado) continue;
     for (const s of ss) {
-      body += `<div class="rowline ${u.abierta === s.id ? 'hasopen' : ''}"><div class="name"><span style="${s.activa ? '' : 'color:var(--ink2)'}">${esc(s.nombre)}${s.activa ? '' : ' <small>(cerrada)</small>'}</span></div><div class="strip">${eje.map(m => {
+      body += `<div class="rowline ${u.abierta === s.id ? 'hasopen' : ''}"><div class="name"><button class="lnk" data-suc="${s.id}" style="${s.activa ? '' : 'color:var(--ink2)'}">${esc(s.nombre)}</button></div><div class="strip">${eje.map(m => {
         const c = s.meses.get(m); const mm = +m.split('-')[1];
         if (!c) return `<span class="mcell" style="visibility:hidden;${mm === 1 ? 'margin-left:8px' : ''}"></span>`;
         const e = estadoUI(c), [ic, lb] = ESTADO_MES[e] || ['?', e];
-        const t = `${s.nombre} · ${mesLargo(m)}\n${lb}\nVenta: ${money(c.venta_total_calc)}\nDías: ${c.dias_definitivo} definitivos · ${c.dias_cero} sin venta · ${c.dias_sin_total} sin total · ${c.dias_sin_fila} sin captura`;
-        return `<button class="mcell st-${e} ${mm === 1 ? 'yr' : ''} ${u.abierta === s.id && u.mes === m ? 'sel' : ''}" data-s="${s.id}" data-m="${m}" data-tip="${esc(t)}" aria-label="${esc(s.nombre + ' ' + mesLargo(m) + ': ' + lb)}">${ic}</button>`;
+        const pd = pend(c), t = `${s.nombre} · ${mesLargo(m)}\n${lb}\nVenta: ${money(c.venta_total_calc)}\nDías: ${c.dias_definitivo} definitivos · ${c.dias_provisional} provisionales · ${c.dias_cero} sin venta · ${c.dias_sin_total} sin total · ${sinFilaReal(c)} sin captura${pd ? ' · ' + pd + ' pendiente' + (pd > 1 ? 's' : '') + ' de cargar' : ''}`;
+        return `<button class="mcell st-${e} ${mm === 1 ? 'yr' : ''} ${u.abierta === s.id && u.mes === m ? 'sel' : ''}" data-s="${s.id}" data-m="${m}" data-tip="${esc(t)}" aria-label="${esc(s.nombre + ' ' + mesLargo(m) + ': ' + lb)}">${numCelda(c, e) ?? ic}</button>`;
       }).join('')}</div></div>`;
       if (u.abierta === s.id) body += `<div class="panel" id="panel"></div>`;
     }
@@ -362,7 +575,7 @@ function vTiempo() {
   </div>
   <div class="legend" style="margin:0 0 10px">${Object.entries(ESTADO_MES).map(([k, [ic, lb]]) => `<span><i class="mcell st-${k}" style="width:18px;height:18px;margin:0;font-size:11px">${ic}</i>${lb}</span>`).join('')}</div>
   <div class="tl-wrap" id="tlw"><div class="tl">${hd}${body}</div></div>
-  <div class="note">Un renglón por sucursal, sin cortes entre diciembre y enero (la línea gruesa marca el cambio de año). Haz clic en un mes para ver sus días y en un día para ver el detalle. ${S.rol === 'dueno' ? '' : 'El detalle de caja solo lo ve el dueño.'}</div>`;
+  <div class="note">Un renglón por sucursal, sin cortes entre diciembre y enero (la línea gruesa marca el cambio de año). Si el cuadro trae un número, es la cantidad de días que faltan por capturar o que siguen provisionales. Haz clic en un mes para ver sus días y en un día para ver el detalle. ${S.rol === 'dueno' ? '' : 'El detalle de caja solo lo ve el dueño.'}</div>`;
   const w = $('#tlw'); if (!u.scrolled) { w.scrollLeft = w.scrollWidth; u.scrolled = true; } else if (u.sl !== undefined) { w.scrollLeft = u.sl; w.scrollTop = u.st || 0; }
   w.addEventListener('scroll', () => { u.sl = w.scrollLeft; u.st = w.scrollTop; });
   $('#fGrupo').onchange = e => { u.grupo = e.target.value; vTiempo(); };
@@ -425,48 +638,229 @@ function pintarPanel(s) {
 }
 
 /* ====================== Canales ====================== */
+function mixMeses(rows) {
+  const por = new Map();
+  rows.forEach(r => {
+    let o = por.get(r.mes);
+    if (!o) por.set(r.mes, o = { mes: r.mes, vt: 0, fis: 0, rap: 0, ube: 0, pl: 0, efe: 0, tar: 0, tra: 0, cobS: 0, cobN: 0 });
+    o.vt += n(r.venta_total) || 0; o.fis += n(r.fisico) || 0; o.rap += n(r.rappi) || 0; o.ube += n(r.uber) || 0; o.pl += n(r.plataformas) || 0;
+    o.efe += n(r.efectivo) || 0; o.tar += n(r.tarjeta) || 0; o.tra += n(r.transfer) || 0;
+    if (n(r.cobertura_canales_pct) !== null) { o.cobS += n(r.cobertura_canales_pct); o.cobN++; }
+  });
+  return [...por.values()].sort((a, b) => a.mes < b.mes ? -1 : 1);
+}
+const C_CANAL = { fisico: 'var(--s1)', rappi: 'var(--s2)', uber: 'var(--s3)', otras: 'var(--neutral)' };
+function canalesHtml(rows, nMeses) {
+  const todo = mixMeses(rows), ms = todo.slice(-nMeses);
+  if (!ms.length) return '<div class="empty">Sin datos.</div>';
+  const pU = todo.find(m => m.ube > 0)?.mes, pR = todo.find(m => m.rap > 0)?.mes;
+  const maxM = mesCorriente(), enCurso = mesEnCurso();
+  const F = ms.map(m => {
+    const pendiente = m.mes === maxM && enCurso && m.pl === 0, otras = Math.max(0, m.pl - m.rap - m.ube), den = m.efe + m.tar + m.tra, cob = m.cobN ? m.cobS / m.cobN : null;
+    return { ...m, pendiente, otras, p: m.vt && !pendiente ? 100 * m.pl / m.vt : null, pe: den > 0 && cob !== null && cob >= 80 ? 100 * m.efe / den : null, cob, ok: pendiente ? 'Plataformas pendientes de carga' : (cob !== null && cob < 80 ? 'Tarjeta y efectivo parciales' : 'Completo') };
+  });
+  const items = F.map((m, i) => { const mm = +m.mes.split('-')[1]; return { lbl: MESES[mm - 1][0], yr: (mm === 1 || i === 0) ? m.mes.slice(0, 4) : null, vals: { fisico: m.fis, rappi: m.rap, uber: m.ube, otras: m.otras }, tip: `${mesLargo(m.mes)}\nVenta total: ${money(m.vt)}\nFísico (Fudo): ${money(m.fis)}\nRappi: ${money(m.rap)}\nUber: ${money(m.ube)}${m.pendiente ? '\nPlataformas pendientes de carga' : ''}` }; });
+  const hayOtras = F.some(m => m.otras > 1);
+  const keys = [['fisico', C_CANAL.fisico], ['rappi', C_CANAL.rappi], ['uber', C_CANAL.uber]].concat(hayOtras ? [['otras', C_CANAL.otras]] : []);
+  const nom = { fisico: 'Físico (Fudo)', rappi: 'Rappi', uber: 'Uber', otras: 'Otras plataformas' };
+  const val = (v, desde, m) => (desde && m < desde) || (!desde && !v) ? '—' : money(v);
+  const notas = [];
+  if (pU && pU > todo[0].mes) notas.push(`Uber aparece desde ${mesTxt(pU)}; antes no hay venta de Uber registrada.`);
+  if (pR && pR > todo[0].mes) notas.push(`Rappi aparece desde ${mesTxt(pR)}.`);
+  if (F.some(m => m.cob !== null && m.cob < 80)) notas.push('Antes de 2025 la captura de tarjeta y efectivo es parcial, por eso no se calcula el % de efectivo.');
+  if (F.some(m => m.pendiente)) notas.push('Las plataformas del mes en curso se cargan con la conciliación; mientras tanto el mes se ve incompleto.');
+  return `${stackSvg(items, keys.map(([k, c]) => [k, c]), { aria: 'Venta por canal y mes' })}
+  <div class="legend">${keys.map(([k, c]) => `<span><i style="width:12px;height:12px;border-radius:3px;background:${c};display:inline-block"></i> ${nom[k]}</span>`).join('')}</div>
+  <div class="scroll" style="margin-top:10px"><table>
+   <tr><th>Mes</th><th>Venta total</th><th>Físico (Fudo)</th><th>Rappi</th><th>Uber</th><th>% plataformas</th><th>% efectivo</th><th>Datos</th></tr>
+   ${F.slice().reverse().map(m => `<tr><td>${mesTxt(m.mes)}</td><td class="num">${money(m.vt)}</td><td class="num">${money(m.fis)}</td><td class="num">${m.pendiente ? '<span style="color:var(--ink2)">pendiente</span>' : val(m.rap, pR, m.mes)}</td><td class="num">${m.pendiente ? '<span style="color:var(--ink2)">pendiente</span>' : val(m.ube, pU, m.mes)}</td><td class="num">${m.p === null ? '—' : `<span class="bar" style="width:${Math.min(60, m.p * 2)}px;background:var(--s2)"></span> ${m.p.toFixed(1)}%`}</td><td class="num">${m.pe === null ? '—' : m.pe.toFixed(0) + '%'}</td><td style="text-align:left;color:${m.ok === 'Completo' ? 'var(--ink2)' : 'var(--serious)'}">${m.ok === 'Completo' ? '✓ ' : '! '}${m.ok}</td></tr>`).join('')}
+  </table></div>${notas.length ? `<div class="note">${notas.map(esc).join(' ')}</div>` : ''}`;
+}
 function vCanales() {
-  const u = S.ui.can = S.ui.can || { grupo: '' };
-  const filt = S.mix.filter(r => !u.grupo || r.grupo === u.grupo);
-  const meses = [...new Set(filt.map(r => r.mes))].sort().slice(-12).reverse();
-  const fila = m => { const rs = filt.filter(r => r.mes === m); const vt = rs.reduce((s, r) => s + (n(r.venta_total) || 0), 0), pl = rs.reduce((s, r) => s + (n(r.plataformas) || 0), 0);
-    const cob = rs.length ? rs.reduce((s, r) => s + (n(r.cobertura_canales_pct) || 0), 0) / rs.length : null;
-    return { m, vt, pl, p: vt ? 100 * pl / vt : null, cob }; };
-  const rows = meses.map(fila);
-  $('#view').innerHTML = `<div class="row"><select id="fGrupo" aria-label="Grupo">${opts(grupos(), u.grupo, 'Todos los grupos')}</select></div>
-  <div class="card"><h2>Venta física y plataformas · últimos 12 meses</h2><div class="scroll"><table>
-   <tr><th>Mes</th><th>Venta total</th><th>Plataformas</th><th>% plataformas</th><th>Cobertura de canales</th></tr>
-   ${rows.map(r => `<tr><td>${mesTxt(r.m)}</td><td class="num">${money(r.vt)}</td><td class="num">${money(r.pl)}</td><td class="num"><span class="bar" style="width:${Math.min(100, (r.p || 0) * 2)}px;background:var(--s2)"></span> ${r.p === null ? '—' : r.p.toFixed(1) + '%'}</td><td class="num">${r.cob === null ? '—' : Math.round(r.cob) + '%'} ${r.cob !== null && r.cob < 80 ? '<span style="color:var(--serious)">! parcial</span>' : ''}</td></tr>`).join('')}
-  </table></div><div class="note">Rappi y Uber aún no están completos en todos los meses y la captura de tarjeta/efectivo es parcial antes de 2025; por eso se muestra la cobertura.</div></div>`;
-  $('#fGrupo').onchange = e => { u.grupo = e.target.value; vCanales(); };
+  const u = S.ui.can = S.ui.can || { grupo: '', suc: '', nm: 12 };
+  const filt = S.mix.filter(r => (!u.grupo || gl(r.sucursal_id) === u.grupo) && (!u.suc || String(r.sucursal_id) === String(u.suc)));
+  $('#view').innerHTML = `<div class="row"><select id="fGrupo" aria-label="Grupo">${opts(grupos(), u.grupo, 'Todos los grupos')}</select>
+    ${selSucursal(u.suc ? +u.suc : null, 'fSuc', 'Todas las sucursales')}
+    <select id="fNm" aria-label="Periodo">${[12, 24, 36].map(k => `<option value="${k}" ${k === u.nm ? 'selected' : ''}>Últimos ${k} meses</option>`).join('')}</select></div>
+  <div class="card"><h2>De dónde viene la venta · ${u.suc ? esc((sucList().find(s => s.id === +u.suc) || {}).nombre || '') : (u.grupo || 'todas las sucursales')}</h2>${canalesHtml(filt, u.nm)}</div>`;
+  $('#fGrupo').onchange = e => { u.grupo = e.target.value; u.suc = ''; vCanales(); };
+  $('#fSuc').onchange = e => { u.suc = e.target.value; vCanales(); };
+  $('#fNm').onchange = e => { u.nm = +e.target.value; vCanales(); };
 }
 
 /* ====================== Faltantes (solo dueño) ====================== */
-function vFaltantes() {
-  const u = S.ui.fal = S.ui.fal || { mes: null };
-  const meses = [...new Set(S.falt.map(r => r.mes))].sort();
+async function vFaltantes() {
+  const u = S.ui.fal = S.ui.fal || { mes: null, open: null };
+  const conReal = [...new Set(S.falt.filter(r => n(r.dias_dif_real) > 0).map(r => r.mes))].sort();
+  const meses = conReal.length ? conReal : [...new Set(S.falt.map(r => r.mes))].sort();
   if (!meses.length) { $('#view').innerHTML = '<div class="empty">Sin datos.</div>'; return; }
   u.mes = meses.includes(u.mes) ? u.mes : meses[meses.length - 1];
-  const rows = S.falt.filter(r => r.mes === u.mes && n(r.dias_dif_real) > 0).sort((a, b) => (n(a.faltante_real_acumulado) || 0) - (n(b.faltante_real_acumulado) || 0));
-  const todas = S.falt.filter(r => r.mes === u.mes), sinReal = todas.length - rows.length;
-  $('#view').innerHTML = `<div class="row"><select id="fMes" aria-label="Mes">${meses.slice().reverse().map(m => `<option value="${m}" ${m === u.mes ? 'selected' : ''}>${mesLargo(m)}</option>`).join('')}</select></div>
-  <div class="card"><h2>Diferencia de caja real · ${esc(mesLargo(u.mes))}</h2>
-  ${rows.length ? `<div class="scroll"><table><tr><th>Sucursal</th><th>Días con diferencia real</th><th>Diferencia neta real</th><th>Faltante acumulado</th><th>Días ≤ −350</th><th>Días ≤ −500</th></tr>
-   ${rows.map(r => `<tr><td>${esc(r.sucursal)} <span style="color:var(--ink2)">· ${esc(r.grupo)} ${esc(r.region)}</span></td><td class="num">${r.dias_dif_real}</td><td class="num">${money(r.diferencia_neta_real)}</td><td class="num">${(n(r.faltante_real_acumulado) || 0) < 0 ? '<span class="down">▼</span> ' : ''}${money(r.faltante_real_acumulado)}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>`).join('')}</table></div>`
-   : '<div class="empty">Este mes no tiene días con Diferencia real (propina ya restada).</div>'}
-  <div class="note">La Diferencia solo es real desde que se resta la propina: 24-nov-2026 en Juárez, Chemuyil, Torres e Industrial, y 25-nov-2026 en el resto. Antes de esa fecha incluye propina y no se usa para medir faltantes.${sinReal ? ` ${sinReal} sucursal(es) no tienen días reales en este mes.` : ''}</div></div>`;
-  $('#fMes').onchange = e => { u.mes = e.target.value; vFaltantes(); };
+  const pintar = () => {
+    const rows = S.falt.filter(r => r.mes === u.mes && n(r.dias_dif_real) > 0).sort(porOrd);
+    const sinReal = S.falt.filter(r => r.mes === u.mes).length - rows.length;
+    const dif = S.dif[u.mes];
+    const diasDe = r => dif ? dif.filter(d => d.sucursal_id === r.sucursal_id && n(d.diferencia) !== null && (!r.fecha_corte_diferencia || d.fecha >= r.fecha_corte_diferencia)).sort((a, b) => a.fecha < b.fecha ? -1 : 1) : null;
+    const info = rows.map(r => { const ds = diasDe(r); const peor = ds && ds.length ? ds.reduce((m, d) => n(d.diferencia) < n(m.diferencia) ? d : m) : null; return { r, ds, peor }; });
+    const total = sumBy(rows, 'diferencia_neta_real'), graves = rows.filter(r => n(r.dias_dif_real_menor_500) > 0).length;
+    const peorGlobal = info.filter(x => x.peor).sort((a, b) => n(a.peor.diferencia) - n(b.peor.diferencia))[0];
+    const est = r => n(r.dias_dif_real_menor_500) > 0 ? ['▼', '--critical', 'Faltante grave'] : (n(r.dias_dif_real_menor_350) > 0 ? ['!', '--warn', 'Con faltante'] : ['✓', '--good', 'Sin faltantes']);
+    $('#view').innerHTML = `<div class="row">${selMes(meses, u.mes, 'fMes')}</div>
+    <div class="grid">
+      <div class="card kpi"><div class="lbl">Diferencia neta · ${esc(mesLargo(u.mes))}</div><div class="val num">${neg(total)}</div><div class="sub">${rows.length} sucursales con días medidos</div></div>
+      <div class="card kpi"><div class="lbl">Sucursales con faltante grave</div><div class="val num">${graves} <span style="font-size:14px;color:var(--ink2)">de ${rows.length}</span></div><div class="sub">Al menos un día de −$500 o peor</div></div>
+      <div class="card kpi"><div class="lbl">Peor día del mes</div><div class="val num">${peorGlobal ? neg(n(peorGlobal.peor.diferencia)) : '…'}</div><div class="sub">${peorGlobal ? `${esc(peorGlobal.r.sucursal)} · ${esc(fechaCorta(peorGlobal.peor.fecha))}` : 'Cargando detalle por día'}</div></div>
+    </div>
+    <div class="card"><h2>Diferencia de caja real por sucursal · ${esc(mesLargo(u.mes))}</h2>
+    ${rows.length ? `<div class="scroll"><table><tr><th>Sucursal</th><th>Estado</th><th>Días medidos</th><th>Diferencia neta</th><th>Prom. por día</th><th>Peor día</th><th>Días ≤ −350</th><th>Días ≤ −500</th></tr>
+     ${filasPorGrupo(info.map(x => ({ ...x, sucursal_id: x.r.sucursal_id })), 8, ({ r, ds, peor }) => { const [ic, c, lb] = est(r); const ab = u.open === r.sucursal_id;
+       return `<tr class="clk" data-open="${r.sucursal_id}"><td><span class="chev ${ab ? 'o' : ''}">▶</span> ${esc(r.sucursal)}</td><td style="text-align:left"><span style="color:var(${c});font-weight:700">${ic}</span> ${lb}</td><td class="num">${r.dias_dif_real}</td><td class="num">${neg(r.diferencia_neta_real)}</td><td class="num">${neg(n(r.diferencia_neta_real) / n(r.dias_dif_real))}</td><td class="num">${peor ? `${neg(n(peor.diferencia))} <span style="color:var(--ink2)">(${esc(fechaCorta(peor.fecha).slice(0, 5))})</span>` : '…'}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>
+       ${ab ? `<tr class="subrow"><td colspan="8">${ds ? `<div class="chips">${ds.map(d => { const v = n(d.diferencia); return `<span class="chip" style="${v <= -350 ? 'border-color:var(--critical)' : ''}">${esc(fechaCorta(d.fecha).slice(0, 5))} · ${v < 0 ? '▼ ' : ''}${neg(v)}</span>`; }).join('')}</div>` : 'Cargando días…'}</td></tr>` : ''}`; })}</table></div>`
+     : '<div class="empty">Este mes no tiene días con Diferencia real (propina ya restada).</div>'}
+    <div class="note">Haz clic en una sucursal para ver sus días. La Diferencia solo es real desde que se resta la propina: 24-nov-2026 en Juárez, Chemuyil, Torres e Industrial, y 25-nov-2026 en el resto. Antes de esa fecha incluye propina y no se usa para medir faltantes.${sinReal ? ` ${sinReal} sucursal(es) no tienen días reales en este mes.` : ''}</div></div>`;
+    $('#fMes').onchange = e => { u.mes = e.target.value; u.open = null; vFaltantes(); };
+    document.querySelectorAll('tr[data-open]').forEach(t => t.onclick = e => { if (e.target.closest('[data-suc]')) return; const id = +t.dataset.open; u.open = u.open === id ? null : id; pintar(); });
+  };
+  pintar();
+  if (!S.dif[u.mes]) {
+    const mes = u.mes;
+    try {
+      const r = await sb.from('ventas_diarias_privado').select('fecha,sucursal_id,diferencia').gte('fecha', mes).lte('fecha', finMes(mes));
+      if (!r.error) { S.dif[mes] = r.data; if (S.tab === 'faltantes' && u.mes === mes) pintar(); }
+    } catch (e) { /* el detalle por día es opcional */ }
+  }
 }
 
 /* ====================== Captura ====================== */
 function vCaptura() {
-  const rows = S.captura.slice().sort((a, b) => (n(b.dias_rezago) || 0) - (n(a.dias_rezago) || 0));
+  const rows = S.captura.slice().sort(porOrd);
   const est = r => (n(r.dias_rezago) || 0) > 1 ? ['!', '--serious', 'Con rezago'] : (n(r.sin_dato_7d) > 0 ? ['◐', '--warn', 'Con días sin total'] : ['✓', '--good', 'Al corriente']);
   $('#view').innerHTML = `<div class="card"><h2>Estado de captura · sucursales activas</h2><div class="scroll"><table>
   <tr><th>Sucursal</th><th>Estado</th><th>Última fecha con dato</th><th>Rezago (días)</th><th>Sin total · 7 días</th><th>Ceros · 7 días</th></tr>
-  ${rows.map(r => { const [ic, c, lb] = est(r); return `<tr><td>${esc(r.sucursal)} <span style="color:var(--ink2)">· ${esc(r.grupo)} ${esc(r.region)}</span></td><td><span style="color:var(${c});font-weight:700">${ic}</span> ${lb}</td><td class="num">${esc((r.ultima_fecha_con_dato || '—').split('-').reverse().join('/'))}</td><td class="num">${r.dias_rezago ?? '—'}</td><td class="num">${r.sin_dato_7d}</td><td class="num">${r.ceros_7d}</td></tr>`; }).join('')}
-  </table></div><div class="note">El rezago se mide contra hoy (hora de Cancún). Mientras el envío automático desde DBGlobal no esté activo, todas las sucursales mostrarán el mismo rezago.</div></div>`;
+  ${filasPorGrupo(rows, 6, r => { const [ic, c, lb] = est(r); return `<tr><td>${lnkSuc(r.sucursal_id, r.sucursal)}</td><td style="text-align:left"><span style="color:var(${c});font-weight:700">${ic}</span> ${lb}</td><td class="num">${esc(fechaCorta(r.ultima_fecha_con_dato))}</td><td class="num">${r.dias_rezago ?? '—'}</td><td class="num">${r.sin_dato_7d}</td><td class="num">${r.ceros_7d}</td></tr>`; })}
+  </table></div><div class="note">Los datos llegan de DBGlobal automáticamente cuatro veces al día (5:59, 11:59, 17:59 y 23:59, hora de Cancún). El rezago se mide contra hoy: una sucursal cuyo día anterior no está capturado en DBGlobal aparece con rezago.</div></div>`;
 }
+
+/* ====================== Sucursal ====================== */
+async function datosDias(id) {
+  const k = 'd' + id;
+  if (!S.cache[k]) {
+    const r = await sb.from('v_resumen_diario').select('fecha,venta_total_calc,estado').eq('sucursal_id', id).gte('fecha', addDias(S.maxFecha, -89)).order('fecha');
+    if (r.error) throw r.error;
+    S.cache[k] = r.data;
+  }
+  return S.cache[k];
+}
+function pintarDias(id) {
+  const box = $('#sucDias'); if (!box) return;
+  datosDias(id).then(rows => {
+    if (!$('#sucDias') || S.ui.suc.id !== id) return;
+    if (!rows.length) { box.innerHTML = '<div class="card vacio"><div class="note">Esta sucursal no tiene ventas en los últimos 90 días, por eso no se muestran los días recientes.</div></div>'; return; }
+    const por = new Map(rows.map(r => [r.fecha, r]));
+    const items = [];
+    for (let i = 29; i >= 0; i--) {
+      const f = addDias(S.maxFecha, -i), r = por.get(f), d = +f.slice(8), v = r ? n(r.venta_total_calc) : null, cero = r && r.estado === 'cero';
+      items.push({ v: v || 0, fill: cero ? 'var(--neutral)' : 'var(--s1)', parcial: r && r.estado === 'provisional', lbl: String(d), yr: (d === 1 || i === 29) ? MESES[+f.slice(5, 7) - 1] : null, tip: `${fechaLarga(f)}\n${r ? (cero ? 'Sin venta / cerrado' : money(v) + (r.estado === 'provisional' ? ' (provisional)' : '')) : 'Sin captura'}` });
+    }
+    // promedio por día de la semana (últimos 90 días, solo días con venta)
+    const ac = Array.from({ length: 7 }, () => ({ s: 0, c: 0 }));
+    rows.filter(r => (r.estado === 'definitivo' || r.estado === 'provisional') && n(r.venta_total_calc) > 0).forEach(r => { const d = dow(r.fecha); ac[d].s += n(r.venta_total_calc); ac[d].c++; });
+    const orden = [1, 2, 3, 4, 5, 6, 0], prom = d => ac[d].c ? ac[d].s / ac[d].c : null;
+    const wk = orden.map(d => ({ v: prom(d) || 0, lbl: DIAS_C[d], vlbl: prom(d) ? fmtAx(prom(d)) : '', tip: `${DIAS_L[d][0].toUpperCase() + DIAS_L[d].slice(1)}\nPromedio: ${money(prom(d))}\nBasado en ${ac[d].c} días` }));
+    const con = orden.filter(d => ac[d].c >= 3);
+    let frase = '';
+    if (con.length >= 4) { const mejor = con.reduce((a, b) => prom(b) > prom(a) ? b : a), peor = con.reduce((a, b) => prom(b) < prom(a) ? b : a); frase = `El mejor día es el ${DIAS_L[mejor]} (${money(prom(mejor))} en promedio) y el más flojo el ${DIAS_L[peor]} (${money(prom(peor))}): ${((prom(mejor) / prom(peor) - 1) * 100).toFixed(0)}% de diferencia.`; }
+    box.innerHTML = `<div class="two">
+      <div class="card"><h2>Últimos 30 días</h2>${barSvg(items, { id: 'hatD', H: 220, half: true, aria: 'Venta diaria de los últimos 30 días' })}<div class="legend"><span><i style="width:12px;height:12px;border-radius:3px;background:var(--s1);display:inline-block"></i> Venta del día</span><span><i style="width:12px;height:12px;border-radius:3px;background:var(--neutral);display:inline-block"></i> Sin venta / cerrado</span><span><i style="width:12px;height:12px;border-radius:3px;display:inline-block;background:repeating-linear-gradient(45deg,var(--s1) 0 3px,var(--surface) 3px 6px);border:1px solid var(--s1)"></i> Provisional</span></div><div class="note">Un día sin barra y sin marca no tiene captura todavía.</div></div>
+      <div class="card"><h2>Promedio por día de la semana · últimos 90 días</h2>${barSvg(wk, { id: 'hatW', H: 220, half: true, vlabels: true, aria: 'Venta promedio por día de la semana' })}<div class="note">${esc(frase) || 'Aún no hay suficientes días para comparar.'}</div></div></div>`;
+  }).catch(e => { const b = $('#sucDias'); if (b) b.innerHTML = `<div class="err">No se pudieron cargar los días: ${esc(e.message || e)}</div>`; });
+}
+
+function vSucursal() {
+  const u = S.ui.suc = S.ui.suc || { id: null, todo: false };
+  const lista = sucList();
+  if (!lista.length) { $('#view').innerHTML = '<div class="empty">Sin datos.</div>'; return; }
+  if (!lista.some(s => s.id === u.id)) u.id = lista[0].id;
+  const s = lista.find(x => x.id === u.id);
+  const topeMes = S.maxFecha ? S.maxFecha.slice(0, 8) + '01' : '9999-12-01';
+  const rows = S.comp.filter(r => r.sucursal_id === s.id && r.mes <= topeMes && n(r.dias_con_venta) !== null).sort((a, b) => a.mes < b.mes ? -1 : 1);
+  const cabecera = `<div class="row">${selSucursal(s.id, 'fSucSel')}<span class="pill">${esc(gl(s.id))}</span></div>`;
+  if (!rows.length) { $('#view').innerHTML = cabecera + '<div class="empty">Esta sucursal no tiene ventas registradas.</div>'; $('#fSucSel').onchange = e => { u.id = +e.target.value; vSucursal(); }; return; }
+  const cur = rows[rows.length - 1], enCurso = cur.mes === topeMes && S.maxFecha < finMes(cur.mes);
+  const comp = enCurso ? rows.slice(0, -1) : rows;       // meses completos
+  // posición entre sucursales por promedio diario del mes
+  const delMes = S.comp.filter(r => r.mes === cur.mes && n(r.dias_con_venta) > 0 && n(r.prom_dia) > 0).sort((a, b) => n(b.prom_dia) - n(a.prom_dia));
+  const pos = delMes.findIndex(r => r.sucursal_id === s.id) + 1, delGrupo = delMes.filter(r => gl(r.sucursal_id) === gl(s.id)), posG = delGrupo.findIndex(r => r.sucursal_id === s.id) + 1;
+  // acumulado del año vs mismo periodo del año anterior (solo meses completos)
+  const yy = cur.mes.slice(0, 4), mesesY = comp.filter(r => r.mes.startsWith(yy));
+  let ytd = null;
+  if (mesesY.length) {
+    const prev = mesesY.map(r => rows.find(x => x.mes === `${+yy - 1}${r.mes.slice(4)}`));
+    if (prev.every(Boolean)) { const a = sumBy(mesesY, 'venta_total'), b = sumBy(prev, 'venta_total'); ytd = { a, b, v: dv(a, b), txt: `${MESES[+mesesY[0].mes.slice(5, 7) - 1]}–${MESES[+mesesY[mesesY.length - 1].mes.slice(5, 7) - 1]}` }; }
+  }
+  // últimos 12 meses completos vs los 12 anteriores
+  const l12 = comp.slice(-12), p12 = comp.slice(-24, -12);
+  const cont = a => a.length === 12 && idxMes(a[11].mes) - idxMes(a[0].mes) === 11;
+  const t12 = cont(l12) ? { a: sumBy(l12, 'venta_total'), b: cont(p12) && idxMes(l12[0].mes) - idxMes(p12[11].mes) === 1 ? sumBy(p12, 'venta_total') : null } : null;
+  const cap = S.captura.find(r => r.sucursal_id === s.id);
+  const dMes = n(cur.var_pct_vs_mes_ant), dAnio = n(cur.var_pct_vs_anio_ant);
+
+  // lectura en lenguaje simple
+  const sentido = v => v === null ? '' : (v >= 0 ? `${Math.abs(v).toFixed(1)}% arriba` : `${Math.abs(v).toFixed(1)}% abajo`);
+  let lectura = `<b>${esc(s.nombre)}</b> ${enCurso ? 'lleva' : 'vendió'} <b>${money(cur.venta_total)}</b> en ${esc(mesLargo(cur.mes))}${enCurso ? ` (al ${esc(fechaCorta(S.maxFecha))})` : ''}, con un promedio de <b>${money(cur.prom_dia)}</b> por día`;
+  const partes = []; if (dMes !== null) partes.push(`${sentido(dMes)} del mes anterior`); if (dAnio !== null) partes.push(`${sentido(dAnio)} del mismo mes de ${+yy - 1}`);
+  lectura += partes.length ? `: ${partes.join(' y ')}. ` : '. ';
+  if (t12 && t12.b) lectura += `En los últimos 12 meses completos suma ${money(t12.a)}, ${sentido(dv(t12.a, t12.b))} de los 12 meses anteriores. `;
+  if (pos) lectura += `Por promedio diario es la <b>#${pos} de ${delMes.length}</b> sucursales${delGrupo.length > 1 && posG ? ` y la #${posG} de ${delGrupo.length} en ${esc(gl(s.id))}` : ''}.`;
+
+  // historial mensual
+  const hist = u.todo ? rows : rows.slice(-36);
+  const itemsH = hist.map((r, i) => { const mm = +r.mes.split('-')[1], parcial = enCurso && r.mes === cur.mes; return { v: n(r.venta_total) || 0, lbl: MESES[mm - 1][0], yr: (mm === 1 || i === 0) ? r.mes.slice(0, 4) : null, parcial, tip: `${mesLargo(r.mes)}${parcial ? ' (parcial)' : ''}\nVenta: ${money(r.venta_total)}\nDías con venta: ${r.dias_con_venta}\nProm. por día: ${money(r.prom_dia)}\nVs. año ant.: ${r.var_pct_vs_anio_ant === null ? '—' : pct(n(r.var_pct_vs_anio_ant))}` }; });
+  // estacionalidad: promedio por día, mes a mes, últimos 4 años
+  const anios = [...new Set(rows.map(r => r.mes.slice(0, 4)))].sort().slice(-4).reverse();
+  const estilos = [{ color: 'var(--s1)', w: 3 }, { color: 'var(--ink2)', w: 2 }, { color: 'var(--ink2)', w: 2, dash: '7 4' }, { color: 'var(--ink2)', w: 1.5, dash: '2 3' }];
+  const series = anios.map((y, i) => ({ name: y, ...estilos[i], parcial: enCurso && y === cur.mes.slice(0, 4) ? +cur.mes.slice(5, 7) - 1 : null, pts: Array.from({ length: 12 }, (_, m) => { const r = rows.find(x => x.mes === `${y}-${String(m + 1).padStart(2, '0')}-01`); return r && n(r.dias_con_venta) > 0 ? n(r.prom_dia) : null; }) }));
+  // tabla por año
+  const porAnio = new Map();
+  rows.forEach(r => { const y = r.mes.slice(0, 4); const o = porAnio.get(y) || { y, v: 0, d: 0, m: 0 }; o.v += n(r.venta_total) || 0; o.d += n(r.dias_con_venta) || 0; o.m++; porAnio.set(y, o); });
+  const anual = [...porAnio.values()].sort((a, b) => a.y < b.y ? 1 : -1);
+  const filasAnio = anual.map((o, i) => { const pr = anual[i + 1], pa = o.d ? o.v / o.d : null, pp = pr && pr.d ? pr.v / pr.d : null; return `<tr><td>${o.y}${o.m < 12 ? ` <span style="color:var(--ink2)">(${o.m} mes${o.m > 1 ? 'es' : ''})</span>` : ''}</td><td class="num">${money(o.v)}</td><td class="num">${NUM.format(o.d)}</td><td class="num">${money(pa)}</td><td class="num">${delta(dv(pa, pp))}</td></tr>`; }).join('');
+  // faltantes de esta sucursal (solo dueño)
+  const fal = S.rol === 'dueno' ? S.falt.filter(r => r.sucursal_id === s.id && n(r.dias_dif_real) > 0).sort((a, b) => a.mes < b.mes ? 1 : -1).slice(0, 12) : [];
+  // calidad de la captura
+  const tlS = S.tl.filter(r => r.sucursal_id === s.id).sort((a, b) => a.periodo < b.periodo ? -1 : 1).slice(-12);
+  const cuenta = k => tlS.filter(r => estadoUI(r) === k).length;
+
+  $('#view').innerHTML = `${cabecera}
+  <div class="card" style="margin-bottom:16px"><h2 style="margin-bottom:6px">Dónde estamos</h2><p class="read">${lectura}</p></div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(165px,1fr))">
+    <div class="card kpi"><div class="lbl">Venta · ${esc(mesLargo(cur.mes))}${enCurso ? ' (en curso)' : ''}</div><div class="val num">${money(cur.venta_total)}</div><div class="sub">${NUM.format(n(cur.dias_con_venta) || 0)} días con venta</div></div>
+    <div class="card kpi"><div class="lbl">Promedio por día</div><div class="val num">${money(cur.prom_dia)}</div><div class="sub">${pos ? `#${pos} de ${delMes.length} sucursales` : '—'}</div></div>
+    <div class="card kpi"><div class="lbl">Vs. mes anterior (prom. diario)</div><div class="val num">${delta(dMes)}</div><div class="sub">${esc(mesTxt(mesAnt(cur.mes)))}</div></div>
+    <div class="card kpi"><div class="lbl">Vs. mismo mes del año anterior</div><div class="val num">${delta(dAnio)}</div><div class="sub">${esc(mesTxt(`${+yy - 1}-${cur.mes.slice(5, 7)}-01`))}</div></div>
+    <div class="card kpi"><div class="lbl">Acumulado ${yy}${ytd ? ' · ' + ytd.txt : ''}</div><div class="val num">${ytd ? money(ytd.a) : '—'}</div><div class="sub">${ytd ? `${delta(ytd.v)} vs ${ytd.txt} ${+yy - 1}` : 'Sin meses completos para comparar'}</div></div>
+    <div class="card kpi"><div class="lbl">Últimos 12 meses completos</div><div class="val num">${t12 ? money(t12.a) : '—'}</div><div class="sub">${t12 && t12.b ? `${delta(dv(t12.a, t12.b))} vs los 12 anteriores` : 'Sin 24 meses de historia'}</div></div>
+  </div>
+  <div class="note" style="margin:-6px 0 14px">${cap ? `Última captura: ${esc(fechaCorta(cap.ultima_fecha_con_dato))}${n(cap.dias_rezago) > 1 ? ` · <b style="color:var(--serious)">${cap.dias_rezago} días de rezago</b>` : ''}. ` : ''}En los últimos 12 meses: ${cuenta('completo')} meses completos${cuenta('hueco') ? `, ${cuenta('hueco')} con días sin captura` : ''}${cuenta('incompleto') ? `, ${cuenta('incompleto')} con días sin total` : ''}. <button class="lnk" id="btnTL">Ver en la línea del tiempo</button></div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Venta mensual · ${u.todo ? 'todo el historial' : 'últimos ' + hist.length + ' meses'}</h2><span class="grow"></span>${rows.length > 36 ? `<button class="btn" id="btnTodo">${u.todo ? 'Ver últimos 36 meses' : 'Ver todo el historial'}</button>` : ''}</div>
+    ${barSvg(itemsH, { id: 'hatH', aria: 'Venta mensual de la sucursal' })}
+    <div class="legend"><span><i style="width:12px;height:12px;border-radius:3px;background:var(--s1);display:inline-block"></i> Venta total del mes</span>${enCurso ? '<span><i style="width:12px;height:12px;border-radius:3px;display:inline-block;background:repeating-linear-gradient(45deg,var(--s1) 0 3px,var(--surface) 3px 6px);border:1px solid var(--s1)"></i> Mes en curso (parcial)</span>' : ''}</div>
+  </div>
+  <div class="two" style="margin-bottom:16px">
+    <div class="card"><h2>Promedio por día, mes a mes · años contra años</h2>${series.length > 1 ? lineYearsSvg(series, { half: true, aria: 'Promedio por día por mes, comparado entre años' }) + legendLines(series) : '<div class="empty">Se necesita más de un año de historia.</div>'}<div class="note">Sirve para ver la temporada: si una línea se separa de las otras en el mismo mes, ese mes fue distinto a lo normal.</div></div>
+    <div class="card"><h2>Por año</h2><div class="scroll"><table><tr><th>Año</th><th>Venta</th><th>Días con venta</th><th>Prom. por día</th><th>Vs. año ant.</th></tr>${filasAnio}</table></div><div class="note">La comparación es por promedio diario, para que un año incompleto no se vea como caída.</div></div>
+  </div>
+  <div class="card" style="margin-bottom:16px"><h2>De dónde viene la venta · últimos 12 meses</h2>${canalesHtml(S.mix.filter(r => r.sucursal_id === s.id), 12)}</div>
+  <div id="sucDias"><div class="card"><div class="note">Cargando los últimos días…</div></div></div>
+  ${S.rol === 'dueno' ? `<div class="card" style="margin-top:16px"><h2>Diferencia de caja real por mes</h2>${fal.length ? `<div class="scroll"><table><tr><th>Mes</th><th>Días medidos</th><th>Diferencia neta</th><th>Prom. por día</th><th>Días ≤ −350</th><th>Días ≤ −500</th></tr>${fal.map(r => `<tr><td>${mesTxt(r.mes)}</td><td class="num">${r.dias_dif_real}</td><td class="num">${neg(r.diferencia_neta_real)}</td><td class="num">${neg(n(r.diferencia_neta_real) / n(r.dias_dif_real))}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>`).join('')}</table></div>` : '<div class="empty">Todavía no hay días con Diferencia real para esta sucursal.</div>'}<div class="note">Solo se cuentan los días desde que la Diferencia ya excluye la propina (24 o 25 de noviembre de 2026).</div></div>` : ''}`;
+
+  $('#fSucSel').onchange = e => { u.id = +e.target.value; vSucursal(); };
+  const bt = $('#btnTodo'); if (bt) bt.onclick = () => { u.todo = !u.todo; vSucursal(); };
+  $('#btnTL').onclick = () => { const t = S.ui.tl = S.ui.tl || { grupo: '', todo: false, cerrados: new Set(), abierta: null, mes: null, dia: null, dias: null, priv: null }; t.grupo = ''; t.abierta = null; t.mes = null; t.scrolled = false; irA('tiempo'); setTimeout(() => { const r = document.querySelector('.rowline .name button[data-suc="' + s.id + '"]'); if (r) r.scrollIntoView({ block: 'center' }); }, 60); };
+  pintarDias(s.id);
+}
+
 
 /* ====================== Sesión ====================== */
 async function entrar() {
