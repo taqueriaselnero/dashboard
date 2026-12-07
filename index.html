@@ -191,7 +191,7 @@ const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { storage: windo
 
 /* Horario nominal de los envíos DBGlobal -> Supabase (hora de Cancún, minutos desde las 00:00).
    Debe coincidir con los disparadores del Apps Script; Apps Script los corre dentro de ±15 min. */
-const ENVIOS_MIN = [5*60+59, 11*60+59, 17*60+59, 23*60+59];
+const ENVIOS_MIN = [8*60+20, 10*60+20, 12*60+20, 14*60+20, 23*60+59];
 
 const MXN = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 const NUM = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
