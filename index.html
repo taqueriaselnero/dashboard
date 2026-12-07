@@ -128,6 +128,16 @@ tr.clk { cursor: pointer; } tr.clk:hover td { background: color-mix(in srgb, var
 tr.subrow td { text-align: left; background: color-mix(in srgb, var(--s1) 4%, transparent); white-space: normal; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid var(--line2); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--surface); }
+
+/* v1.3 · aviso de última carga */
+.aviso { display: flex; gap: 10px; align-items: baseline; padding: 7px 16px; font-size: 13px; line-height: 1.4; border-bottom: 1px solid var(--line); background: var(--page); color: var(--ink2); }
+.aviso .ic { width: 16px; flex: none; text-align: center; font-weight: 700; }
+.aviso b { color: var(--ink); }
+.aviso.ok .ic { color: var(--good); }
+.aviso.ambar { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-left: 4px solid var(--warn); color: var(--ink); }
+.aviso.rojo { background: color-mix(in srgb, var(--critical) 13%, var(--surface)); border-left: 4px solid var(--critical); color: var(--ink); }
+.aviso.rojo .ic { color: var(--critical); }
+.aviso.sd { color: var(--ink2); }
 </style>
 </head>
 <body>
@@ -164,6 +174,7 @@ tr.subrow td { text-align: left; background: color-mix(in srgb, var(--s1) 4%, tr
     <span class="pill" id="pillUser"></span>
     <button class="btn" id="btnSalir">Salir</button>
   </header>
+  <div id="avisoCarga" class="aviso" role="status" hidden></div>
   <nav id="tabs" role="tablist"></nav>
   <main id="view"></main>
 </div>
@@ -177,6 +188,10 @@ const SB_URL = 'https://yanclbucxzebeeqyxhxm.supabase.co';
 const SB_KEY = 'sb_publishable_JQ6z_lKISi8nK3EPSzR4eg_ftYfHsO3';   // llave publishable: es pública por diseño; los datos los protege RLS
 const ENLACE_PW = /type=(invite|recovery)/.test(location.hash + location.search);   // invitación o recuperación: hay que elegir contraseña
 const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true } });
+
+/* Horario nominal de los envíos DBGlobal -> Supabase (hora de Cancún, minutos desde las 00:00).
+   Debe coincidir con los disparadores del Apps Script; Apps Script los corre dentro de ±15 min. */
+const ENVIOS_MIN = [5*60+59, 11*60+59, 17*60+59, 23*60+59];
 
 const MXN = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 const NUM = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
@@ -193,7 +208,7 @@ const isoHoyCancun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America
 const addDias = (iso, d) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
 const finMes = iso => { const [y, m] = iso.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
-const S = { rol: null, email: '', comp: [], tl: [], mix: [], falt: [], captura: [], ultima: null, maxFecha: null, tab: 'resumen', ui: {} };
+const S = { rol: null, email: '', comp: [], tl: [], mix: [], falt: [], captura: [], ultimaTs: null, maxFecha: null, tab: 'resumen', ui: {} };
 
 
 /* ====================== Datos ====================== */
@@ -227,10 +242,10 @@ async function cargar() {
     sb.from('v_captura_estado').select('*').order('sucursal').then(r => { if (r.error) throw r.error; return r.data; }),
     sb.from('v_resumen_diario').select('fecha').order('fecha', { ascending: false }).limit(1).then(r => { if (r.error) throw r.error; return r.data; }),
     dueno ? fetchAll('v_faltantes_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_diferencia,dias_dif_real,diferencia_neta_real,dias_dif_real_menor_350,dias_dif_real_menor_500,faltante_real_acumulado,mes_mixto,fecha_corte_diferencia,diferencia_neta', ['mes', 'sucursal_id']) : Promise.resolve([]),
-    dueno ? sb.from('v_ultima_carga').select('*').then(r => r.data || []) : Promise.resolve([]),
+    sb.rpc('ultima_carga_hora').then(r => r.error ? null : r.data, () => null),
     fetchAll('v_resumen_diario', 'fecha,sucursal_id,sucursal,grupo,activa,venta_total_calc,estado', ['fecha', 'sucursal_id'], q => q.gte('fecha', desde))
   ]);
-  Object.assign(S, { comp, tl, mix, captura, falt, dia, ultima: ult[0] || null, maxFecha: mx[0]?.fecha || null, cache: {}, dif: {} });
+  Object.assign(S, { comp, tl, mix, captura, falt, dia, ultimaTs: ult ? new Date(ult) : null, maxFecha: mx[0]?.fecha || null, cache: {}, dif: {} });
   S.meta = new Map();
   tl.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: !!r.activa }); });
   comp.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: true }); });
@@ -300,9 +315,63 @@ const sinFilaReal = c => Math.max(0, (n(c.dias_sin_fila) || 0) - pend(c));
 function pintarEncabezado() {
   const r = rezago(), p = $('#pillDatos');
   const ok = r !== null && r <= 1;
-  p.innerHTML = `<span class="ic" style="color:var(${ok ? '--good' : '--serious'})">${ok ? '✓' : '!'}</span> Datos al ${S.maxFecha ? esc(S.maxFecha.split('-').reverse().join('/')) : '—'}${r > 1 ? ` · ${r} días de rezago` : ''}${S.ultima ? ' · última carga ' + esc(new Date(S.ultima.creado_en).toLocaleString('es-MX', { timeZone: 'America/Cancun', dateStyle: 'short', timeStyle: 'short' })) : ''}`;
+  p.innerHTML = `<span class="ic" style="color:var(${ok ? '--good' : '--serious'})">${ok ? '✓' : '!'}</span> Datos al ${S.maxFecha ? esc(S.maxFecha.split('-').reverse().join('/')) : '—'}${r > 1 ? ` · ${r} días de rezago` : ''}`;
   $('#pillUser').textContent = (S.rol === 'dueno' ? 'Dueño' : S.rol) + ' · ' + S.email;
+  pintarAviso();
 }
+
+/* ====================== Aviso de última carga ====================== */
+const CANCUN_H = -5;   // Cancún no cambia de horario
+const hm = min => String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
+const DIAS_AV = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+/* Nivel según el horario nominal de los envíos: 'ok' | 'ambar' (>20 min tarde) | 'rojo' (>70 min tarde) | 'sd' (sin dato) */
+function estadoCarga(ts, ahora) {
+  if (!ts || isNaN(ts.getTime())) return { nivel: 'sd' };
+  const loc = new Date(ahora.getTime() + CANCUN_H * 36e5);
+  const base = Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate()) - CANCUN_H * 36e5;   // medianoche de hoy (Cancún) en UTC
+  const noms = [];
+  for (let d = -1; d <= 1; d++) ENVIOS_MIN.forEach(m => noms.push({ t: base + d * 864e5 + m * 6e4, m }));
+  const ya = noms.filter(x => x.t <= ahora.getTime()), falta = noms.filter(x => x.t > ahora.getTime());
+  const ult = ya[ya.length - 1], prox = falta[0];
+  const atras = ahora.getTime() - ult.t;
+  let nivel = 'ok';
+  if (ts.getTime() < ult.t - 25 * 6e4) nivel = atras > 70 * 6e4 ? 'rojo' : atras > 20 * 6e4 ? 'ambar' : 'ok';
+  return { nivel, edad: ahora.getTime() - ts.getTime(), ult, prox, pend: ts.getTime() < ult.t - 25 * 6e4 };
+}
+function etiquetaCarga(ts) {
+  const l = new Date(ts.getTime() + CANCUN_H * 36e5), iso = l.toISOString().slice(0, 10), hora = l.toISOString().slice(11, 16), hoy = isoHoyCancun();
+  if (iso === hoy) return 'hoy ' + hora;
+  if (iso === addDias(hoy, -1)) return 'ayer ' + hora;
+  return `${DIAS_AV[l.getUTCDay()]} ${+iso.slice(8)} ${MESES[+iso.slice(5, 7) - 1]} ${hora}`;
+}
+function edadTxt(ms) {
+  const m = Math.max(0, Math.round(ms / 6e4)), h = Math.floor(m / 60);
+  return h >= 24 ? `hace ${Math.floor(h / 24)} d ${h % 24} h` : h >= 1 ? `hace ${h} h ${m % 60} min` : `hace ${m} min`;
+}
+function pintarAviso() {
+  const el = $('#avisoCarga'); if (!el) return;
+  if (!S.rol) { el.hidden = true; return; }
+  const e = estadoCarga(S.ultimaTs, new Date());
+  const ic = { ok: '✓', ambar: '!', rojo: '⚠', sd: '?' }[e.nivel];
+  const horarios = ENVIOS_MIN.map(hm).join(', ');
+  let txt;
+  if (e.nivel === 'sd') txt = 'No se pudo leer la hora de la última carga.';
+  else {
+    const lbl = etiquetaCarga(S.ultimaTs), ed = edadTxt(e.edad);
+    txt = e.nivel === 'ok'
+      ? `<b>Última carga: ${esc(lbl)}</b> · ${ed}${e.pend ? ` · envío de las ${hm(e.ult.m)} en camino` : e.prox ? ` · próximo envío ~${hm(e.prox.m)}` : ''}`
+      : `<b>${e.nivel === 'rojo' ? 'Sin carga reciente.' : 'Carga retrasada.'}</b> La última fue ${esc(lbl)} (${ed}) y debía llegar otra a las ${hm(e.ult.m)}. ${e.nivel === 'rojo' ? 'Los datos no están al día; avisa a Jesús.' : 'Los datos más recientes pueden faltar.'}`;
+  }
+  el.hidden = false; el.className = 'aviso ' + e.nivel;
+  el.dataset.tip = `Los datos viajan de DBGlobal a este tablero en envíos automáticos (hora de Cancún): ${horarios}. Cada envío puede tardar hasta unos 15 minutos.`;
+  el.innerHTML = `<span class="ic">${ic}</span><span>${txt}</span>`;
+}
+let _avisoN = 0;
+setInterval(async () => {
+  if (!S.rol) return;
+  if (++_avisoN % 5 === 0) { try { const r = await sb.rpc('ultima_carga_hora'); if (!r.error && r.data) S.ultimaTs = new Date(r.data); } catch (_) { } }
+  pintarAviso();
+}, 60000);
 
 /* tooltip global */
 const tip = $('#tip');
