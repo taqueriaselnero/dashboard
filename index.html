@@ -199,6 +199,13 @@ const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { storage: windo
    Debe coincidir con los disparadores del Apps Script; Apps Script los corre dentro de ±15 min. */
 const ENVIOS_MIN = [8*60+20, 10*60+20, 12*60+20, 14*60+20, 23*60+59];
 
+/* Umbrales de faltante de caja (Diferencia diaria ≤ −umbral). Deben coincidir con las columnas dias_dif_real_menor_350 / _500 de v_faltantes_mensual */
+const UMBRAL_FALTA = 350, UMBRAL_GRAVE = 500;
+/* Meses de historial que se bajan al entrar (el resto se pide con "Ver todo el historial") */
+const MESES_INICIAL = 48;
+/* Primer mes con Diferencia de caja real (propina ya restada, 24/25-nov-2026): antes no hay nada que medir */
+const MES_PRIMERA_DIF = '2026-11-01';
+
 const MXN = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 const NUM = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -220,6 +227,7 @@ const S = { rol: null, email: '', comp: [], tl: [], mix: [], falt: [], captura: 
 
 
 /* ====================== Datos ====================== */
+/* PostgREST entrega máximo 1,000 filas por petición: se pide por páginas (con el recorte de historial casi todo cabe en una) */
 async function fetchAll(view, cols, order, filtro) {
   let out = [], from = 0; const step = 1000;
   for (;;) {
@@ -235,29 +243,69 @@ async function fetchAll(view, cols, order, filtro) {
   return out;
 }
 
+/* Series mensuales por sucursal. `fecha` es la columna del mes en cada vista. */
+const FUENTES = {
+  comp:  { vista: 'v_comparativo_mensual', fecha: 'mes', cols: 'mes,sucursal_id,sucursal,grupo,region,dias_con_venta,venta_total,prom_dia,var_pct_vs_mes_ant,var_pct_vs_anio_ant,mes_en_curso' },
+  tl:    { vista: 'v_linea_tiempo_mes', fecha: 'periodo', cols: 'sucursal_id,clave,sucursal,grupo,region,activa,periodo,indice_mes,inicio_de_anio,dias_calendario,dias_definitivo,dias_provisional,dias_cero,dias_sin_total,dias_sin_fila,venta_total_calc,estado_mes' },
+  mix:   { vista: 'v_canales_mensual', fecha: 'mes', cols: 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_venta,venta_total,fisico,rappi,uber,plataformas,efectivo,tarjeta,transfer,cobertura_canales_pct' },
+  costo: { vista: 'v_costo_operacion_mensual', fecha: 'mes', cols: 'mes,sucursal_id,sueldos,gastos_incluye_propina_y_bolsitas' }   // solo dueño y socio
+};
+/* desde: primer mes que se pide (incluido); antesDe: mes tope (excluido). null = sin límite */
+const bajar = (clave, desde, antesDe) => {
+  const f = FUENTES[clave];
+  return fetchAll(f.vista, f.cols, [f.fecha, 'sucursal_id'], q => { if (desde) q = q.gte(f.fecha, desde); if (antesDe) q = q.lt(f.fecha, antesDe); return q; });
+};
+const COLS_FALT = 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_diferencia,dias_dif_real,diferencia_neta_real,dias_dif_real_menor_350,dias_dif_real_menor_500,faltante_real_acumulado,mes_mixto,fecha_corte_diferencia,diferencia_neta';
+
+/* Primer mes que se baja al entrar: MESES_INICIAL meses atrás (lo que alcanzan a mostrar las pantallas) */
+const mesDesde = () => { const [y, m] = isoHoyCancun().split('-').map(Number); return new Date(Date.UTC(y, m - 1 - MESES_INICIAL, 1)).toISOString().slice(0, 10); };
+
+function armarMeta() {
+  S.meta = new Map();
+  S.tl.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: !!r.activa }); });
+  S.comp.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: true }); });
+}
+
 async function cargar() {
-  const { data: { user } } = await sb.auth.getUser();
-  S.email = user?.email || '';
-  const { data: perf } = await sb.from('perfiles').select('rol').eq('user_id', user.id).maybeSingle();
-  S.rol = perf?.rol || null;
-  if (!S.rol) throw new Error('Tu usuario todavía no tiene un perfil asignado. Pide acceso al administrador.');
-  const privado = esPriv();
-  const desde = addDias(isoHoyCancun(), -40);
-  const [comp, tl, mix, captura, mx, falt, ult, dia, costo] = await Promise.all([
-    fetchAll('v_comparativo_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias_con_venta,venta_total,prom_dia,var_pct_vs_mes_ant,var_pct_vs_anio_ant,mes_en_curso', ['mes', 'sucursal_id']),
-    fetchAll('v_linea_tiempo_mes', 'sucursal_id,clave,sucursal,grupo,region,activa,periodo,indice_mes,inicio_de_anio,dias_calendario,dias_definitivo,dias_provisional,dias_cero,dias_sin_total,dias_sin_fila,venta_total_calc,estado_mes', ['periodo', 'sucursal_id']),
-    fetchAll('v_canales_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_venta,venta_total,fisico,rappi,uber,plataformas,efectivo,tarjeta,transfer,cobertura_canales_pct', ['mes', 'sucursal_id']),
+  const { data: { session } } = await sb.auth.getSession();   // sesión local: no hace falta ir al servidor
+  const user = session?.user;
+  if (!user) throw new Error('La sesión expiró. Vuelve a entrar.');
+  S.email = user.email || '';
+  const desde = mesDesde(), desdeDia = addDias(isoHoyCancun(), -40);
+  const vacio = () => [];
+  /* Todo en paralelo. Las consultas de caja se lanzan sin esperar el rol: si el usuario no las ve, la base devuelve cero filas y se descartan */
+  const [perf, comp, tl, mix, captura, mx, ult, dia, falt, costo] = await Promise.all([
+    sb.from('perfiles').select('rol').eq('user_id', user.id).maybeSingle().then(r => r.data),
+    bajar('comp', desde), bajar('tl', desde), bajar('mix', desde),
     sb.from('v_captura_estado').select('*').order('sucursal').then(r => { if (r.error) throw r.error; return r.data; }),
     sb.from('v_resumen_diario').select('fecha').order('fecha', { ascending: false }).limit(1).then(r => { if (r.error) throw r.error; return r.data; }),
-    privado ? fetchAll('v_faltantes_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_diferencia,dias_dif_real,diferencia_neta_real,dias_dif_real_menor_350,dias_dif_real_menor_500,faltante_real_acumulado,mes_mixto,fecha_corte_diferencia,diferencia_neta', ['mes', 'sucursal_id']) : Promise.resolve([]),
     sb.rpc('ultima_carga_hora').then(r => r.error ? null : r.data, () => null),
-    fetchAll('v_resumen_diario', 'fecha,sucursal_id,sucursal,grupo,activa,venta_total_calc,estado', ['fecha', 'sucursal_id'], q => q.gte('fecha', desde)),
-    privado ? fetchAll('v_costo_operacion_mensual', 'mes,sucursal_id,sueldos,gastos_incluye_propina_y_bolsitas', ['mes', 'sucursal_id']).catch(() => []) : Promise.resolve([])
+    fetchAll('v_resumen_diario', 'fecha,sucursal_id,sucursal,grupo,activa,venta_total_calc,estado', ['fecha', 'sucursal_id'], q => q.gte('fecha', desdeDia)),
+    fetchAll('v_faltantes_mensual', COLS_FALT, ['mes', 'sucursal_id'], q => q.gte('mes', MES_PRIMERA_DIF)).catch(vacio),
+    bajar('costo', desde).catch(vacio)
   ]);
-  Object.assign(S, { comp, tl, mix, captura, falt, dia, costo, costoMap: null, ultimaTs: ult ? new Date(ult) : null, maxFecha: mx[0]?.fecha || null, cache: {}, dif: {} });
-  S.meta = new Map();
-  tl.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: !!r.activa }); });
-  comp.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: true }); });
+  S.rol = perf?.rol || null;
+  if (!S.rol) throw new Error('Tu usuario todavía no tiene un perfil asignado. Pide acceso al administrador.');
+  const priv = esPriv();
+  Object.assign(S, { comp, tl, mix, captura, falt: priv ? falt : [], dia, costo: priv ? costo : [], costoMap: null, ultimaTs: ult ? new Date(ult) : null, maxFecha: mx[0]?.fecha || null, desde, histCompleto: false, cache: {}, dif: {} });
+  armarMeta();
+}
+
+/* "Ver todo el historial": baja una sola vez los meses anteriores a la ventana inicial */
+async function asegurarHistorial() {
+  if (S.histCompleto) return;
+  const [comp, tl, mix, costo] = await Promise.all([bajar('comp', null, S.desde), bajar('tl', null, S.desde), bajar('mix', null, S.desde), esPriv() ? bajar('costo', null, S.desde).catch(() => []) : []]);
+  S.comp = comp.concat(S.comp); S.tl = tl.concat(S.tl); S.mix = mix.concat(S.mix); S.costo = costo.concat(S.costo);
+  S.costoMap = null; armarMeta(); S.histCompleto = true;
+}
+/* Interruptor de historial de las pantallas Sucursal y Línea del tiempo (u = su estado de interfaz) */
+async function alternarHistorial(u, btn, dibujar) {
+  u.todo = !u.todo;
+  if (u.todo && !S.histCompleto) {
+    btn.disabled = true; btn.textContent = 'Cargando historial…';
+    try { await asegurarHistorial(); } catch (e) { u.todo = false; }
+  }
+  dibujar();
 }
 
 /* ====================== Utilidades de vista ====================== */
@@ -439,7 +487,8 @@ function lineYearsSvg(series, o = {}) {
   let g = '';
   for (let i = 0; i <= 4; i++) { const v = nice * i / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtAx(v)}</text>`; }
   for (let i = 0; i < 12; i++) g += `<text x="${px(i)}" y="${H - 8}" text-anchor="middle">${cw < 30 ? MESES[i][0] : MESES[i]}</text>`;
-  let lines = '', ends = [];
+  let lines = '';
+  const ends = [];
   series.slice().reverse().forEach(s => {   // el año en curso se dibuja al final (arriba)
     let d = '', pen = false;
     s.pts.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${px(i)} ${y(v)} `; pen = true; });
@@ -518,7 +567,7 @@ function atencion(mesRef) {
     if (fm) {
       const rs = S.falt.filter(r => r.mes === fm && n(r.dias_dif_real) > 0 && (n(r.faltante_real_acumulado) || 0) < 0).sort((a, b) => n(a.faltante_real_acumulado) - n(b.faltante_real_acumulado));
       const graves = rs.filter(r => n(r.dias_dif_real_menor_500) > 0).length;
-      if (rs.length) it.push([graves ? '▼' : '!', graves ? '--critical' : '--warn', `<b>Faltantes de caja en ${mesLargo(fm)}:</b> ${L(rs.slice(0, 3), r => `${lnkSuc(r.sucursal_id, r.sucursal)} ${neg(r.faltante_real_acumulado)}`)}${rs.length > 3 ? ` y ${rs.length - 3} más` : ''}. ${graves ? `${graves} sucursal${graves > 1 ? 'es tienen' : ' tiene'} al menos un día de −$500 o peor. ` : ''}<button class="lnk" data-go="faltantes">Ver detalle</button>`]);
+      if (rs.length) it.push([graves ? '▼' : '!', graves ? '--critical' : '--warn', `<b>Faltantes de caja en ${mesLargo(fm)}:</b> ${L(rs.slice(0, 3), r => `${lnkSuc(r.sucursal_id, r.sucursal)} ${neg(r.faltante_real_acumulado)}`)}${rs.length > 3 ? ` y ${rs.length - 3} más` : ''}. ${graves ? `${graves} sucursal${graves > 1 ? 'es tienen' : ' tiene'} al menos un día de −$${UMBRAL_GRAVE} o peor. ` : ''}<button class="lnk" data-go="faltantes">Ver detalle</button>`]);
     }
   }
   // 4. caídas fuertes vs año anterior
@@ -616,11 +665,13 @@ function estadoUI(c) {   // los días posteriores a la última captura de esa su
 }
 function numCelda(c, e) { const v = e === 'hueco' ? sinFilaReal(c) : e === 'incompleto' ? n(c.dias_sin_total) : e === 'provisional' ? n(c.dias_provisional) : 0; return v > 0 && v < 100 ? String(v) : null; }
 
+/* Estado de interfaz de la Línea del tiempo (lo comparte la pantalla Sucursal con su enlace "Ver en línea del tiempo") */
+const uiTl = () => S.ui.tl = S.ui.tl || { grupo: '', todo: false, cerrados: new Set(), abierta: null, mes: null, dia: null, dias: null, priv: null };
 function vTiempo() {
-  const u = S.ui.tl = S.ui.tl || { grupo: '', todo: false, cerrados: new Set(), abierta: null, mes: null, dia: null, dias: null, priv: null };
+  const u = uiTl();
   const sucs = new Map();
   S.tl.forEach(r => { if (!sucs.has(r.sucursal_id)) sucs.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: r.activa, meses: new Map() }); sucs.get(r.sucursal_id).meses.set(r.periodo, r); });
-  let lista = [...sucs.values()].filter(s => !u.grupo || gl(s.id) === u.grupo);
+  const lista = [...sucs.values()].filter(s => !u.grupo || gl(s.id) === u.grupo);
   const todosMeses = [...new Set(S.tl.map(r => r.periodo))].sort();
   const eje = u.todo ? todosMeses : todosMeses.slice(-36);
   // agrupar por grupo/región
@@ -657,7 +708,7 @@ function vTiempo() {
   const w = $('#tlw'); if (!u.scrolled) { w.scrollLeft = w.scrollWidth; u.scrolled = true; } else if (u.sl !== undefined) { w.scrollLeft = u.sl; w.scrollTop = u.st || 0; }
   w.addEventListener('scroll', () => { u.sl = w.scrollLeft; u.st = w.scrollTop; });
   $('#fGrupo').onchange = e => { u.grupo = e.target.value; vTiempo(); };
-  $('#btnTodo').onclick = () => { u.todo = !u.todo; u.scrolled = false; vTiempo(); };
+  $('#btnTodo').onclick = e => alternarHistorial(u, e.currentTarget, () => { u.scrolled = false; vTiempo(); });
   $('#btnExp').onclick = () => { u.cerrados.clear(); vTiempo(); };
   $('#btnCon').onclick = () => { porGrp.forEach((_, k) => u.cerrados.add(k)); vTiempo(); };
   document.querySelectorAll('.grp').forEach(b => b.onclick = () => { const k = b.dataset.g; u.cerrados.has(k) ? u.cerrados.delete(k) : u.cerrados.add(k); vTiempo(); });
@@ -677,7 +728,7 @@ async function cargarDias(s) {
   try {
     const dias = await sb.from('v_linea_tiempo_dia').select('fecha,estado,fudo,rappi,uber,plataformas,venta_total_calc,venta_inferida,efectivo,tarjeta,transfer,flags').eq('sucursal_id', id).gte('fecha', m).lte('fecha', fin).order('fecha');
     if (dias.error) throw dias.error;
-    let priv = {};
+    const priv = {};
     if (esPriv()) {
       const pr = await sb.from('ventas_diarias_privado').select('fecha,sueldos,gastos,venta_neta,diferencia,arqueo,tarjeta_control').eq('sucursal_id', id).gte('fecha', m).lte('fecha', fin);
       if (!pr.error) pr.data.forEach(r => priv[r.fecha] = r);
@@ -779,6 +830,7 @@ function canalesHtml(rows, nMeses) {
   </table></div>${notas.length ? `<div class="note">${notas.map(esc).join(' ')}</div>` : ''}`;
 }
 /* Abre o cierra el desglose del Físico (Fudo); vale para la pestaña Canales y para la vista Sucursal */
+/* Se invoca desde el onclick del botón "Físico (Fudo)" (Canales y Sucursal) */
 function toggleFudo() { S.ui.fudoAb = !S.ui.fudoAb; render(); }
 /* Filas del mix con sueldos y gastos pegados (solo dueño y socio los reciben) */
 function mixConCosto(fn) {
@@ -817,14 +869,14 @@ async function vFaltantes() {
     $('#view').innerHTML = `<div class="row">${selMes(meses, u.mes, 'fMes')}</div>
     <div class="grid">
       <div class="card kpi"><div class="lbl">Diferencia neta · ${esc(mesLargo(u.mes))}</div><div class="val num">${neg(total)}</div><div class="sub">${rows.length} sucursales con días medidos</div></div>
-      <div class="card kpi"><div class="lbl">Sucursales con faltante grave</div><div class="val num">${graves} <span style="font-size:14px;color:var(--ink2)">de ${rows.length}</span></div><div class="sub">Al menos un día de −$500 o peor</div></div>
+      <div class="card kpi"><div class="lbl">Sucursales con faltante grave</div><div class="val num">${graves} <span style="font-size:14px;color:var(--ink2)">de ${rows.length}</span></div><div class="sub">Al menos un día de −$${UMBRAL_GRAVE} o peor</div></div>
       <div class="card kpi"><div class="lbl">Peor día del mes</div><div class="val num">${peorGlobal ? neg(n(peorGlobal.peor.diferencia)) : '…'}</div><div class="sub">${peorGlobal ? `${esc(peorGlobal.r.sucursal)} · ${esc(fechaCorta(peorGlobal.peor.fecha))}` : 'Cargando detalle por día'}</div></div>
     </div>
     <div class="card"><h2>Diferencia de caja real por sucursal · ${esc(mesLargo(u.mes))}</h2>
-    ${rows.length ? `<div class="scroll"><table><tr><th>Sucursal</th><th>Estado</th><th>Días medidos</th><th>Diferencia neta</th><th>Prom. por día</th><th>Peor día</th><th>Días ≤ −350</th><th>Días ≤ −500</th></tr>
+    ${rows.length ? `<div class="scroll"><table><tr><th>Sucursal</th><th>Estado</th><th>Días medidos</th><th>Diferencia neta</th><th>Prom. por día</th><th>Peor día</th><th>Días ≤ −${UMBRAL_FALTA}</th><th>Días ≤ −${UMBRAL_GRAVE}</th></tr>
      ${filasPorGrupo(info.map(x => ({ ...x, sucursal_id: x.r.sucursal_id })), 8, ({ r, ds, peor }) => { const [ic, c, lb] = est(r); const ab = u.open === r.sucursal_id;
        return `<tr class="clk" data-open="${r.sucursal_id}"><td><span class="chev ${ab ? 'o' : ''}">▶</span> ${esc(r.sucursal)}</td><td style="text-align:left"><span style="color:var(${c});font-weight:700">${ic}</span> ${lb}</td><td class="num">${r.dias_dif_real}</td><td class="num">${neg(r.diferencia_neta_real)}</td><td class="num">${neg(n(r.diferencia_neta_real) / n(r.dias_dif_real))}</td><td class="num">${peor ? `${neg(n(peor.diferencia))} <span style="color:var(--ink2)">(${esc(fechaCorta(peor.fecha).slice(0, 5))})</span>` : '…'}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>
-       ${ab ? `<tr class="subrow"><td colspan="8">${ds ? `<div class="chips">${ds.map(d => { const v = n(d.diferencia); return `<span class="chip" style="${v <= -350 ? 'border-color:var(--critical)' : ''}">${esc(fechaCorta(d.fecha).slice(0, 5))} · ${v < 0 ? '▼ ' : ''}${neg(v)}</span>`; }).join('')}</div>` : 'Cargando días…'}</td></tr>` : ''}`; })}</table></div>`
+       ${ab ? `<tr class="subrow"><td colspan="8">${ds ? `<div class="chips">${ds.map(d => { const v = n(d.diferencia); return `<span class="chip" style="${v <= -UMBRAL_FALTA ? 'border-color:var(--critical)' : ''}">${esc(fechaCorta(d.fecha).slice(0, 5))} · ${v < 0 ? '▼ ' : ''}${neg(v)}</span>`; }).join('')}</div>` : 'Cargando días…'}</td></tr>` : ''}`; })}</table></div>`
      : '<div class="empty">Este mes no tiene días con Diferencia real (propina ya restada).</div>'}
     <div class="note">Haz clic en una sucursal para ver sus días. La Diferencia solo es real desde que se resta la propina: 24-nov-2026 en Juárez, Chemuyil, Torres e Industrial, y 25-nov-2026 en Yucatán y Consti. Antes de esa fecha incluye propina y no se usa para medir faltantes. Tampoco se cuentan los días en que la sucursal aún no tiene la tarjeta capturada (se miden en cuanto se captura) ni las franquicias de Ingrato distintas de Consti.${sinReal ? ` ${sinReal} sucursal(es) no tienen días reales en este mes.` : ''}</div></div>`;
     $('#fMes').onchange = e => { u.mes = e.target.value; u.open = null; vFaltantes(); };
@@ -953,7 +1005,7 @@ function vSucursal() {
   <div class="note" style="margin:-6px 0 14px">${cap ? `Última captura: ${esc(fechaCorta(cap.ultima_fecha_con_dato))}${n(cap.dias_rezago) > 1 ? ` · <b style="color:var(--serious)">${cap.dias_rezago} días de rezago</b>` : ''}. ` : ''}En los últimos 12 meses: ${cuenta('completo')} meses completos${cuenta('hueco') ? `, ${cuenta('hueco')} con días sin captura` : ''}${cuenta('incompleto') ? `, ${cuenta('incompleto')} con días sin total` : ''}. <button class="lnk" id="btnTL">Ver en la línea del tiempo</button></div>
 
   <div class="card" style="margin-bottom:16px">
-    <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Venta mensual · ${u.todo ? 'todo el historial' : 'últimos ' + hist.length + ' meses'}</h2><span class="grow"></span>${rows.length > 36 ? `<button class="btn" id="btnTodo">${u.todo ? 'Ver últimos 36 meses' : 'Ver todo el historial'}</button>` : ''}</div>
+    <div class="row" style="margin-bottom:6px"><h2 style="margin:0">Venta mensual · ${u.todo ? 'todo el historial' : 'últimos ' + hist.length + ' meses'}</h2><span class="grow"></span>${rows.length > 36 || (!S.histCompleto && rows[0].mes <= S.desde) ? `<button class="btn" id="btnTodo">${u.todo ? 'Ver últimos 36 meses' : 'Ver todo el historial'}</button>` : ''}</div>
     ${barSvg(itemsH, { id: 'hatH', aria: 'Venta mensual de la sucursal' })}
     <div class="legend"><span><i style="width:12px;height:12px;border-radius:3px;background:var(--s1);display:inline-block"></i> Venta total del mes</span>${enCurso ? '<span><i style="width:12px;height:12px;border-radius:3px;display:inline-block;background:repeating-linear-gradient(45deg,var(--s1) 0 3px,var(--surface) 3px 6px);border:1px solid var(--s1)"></i> Mes en curso (parcial)</span>' : ''}</div>
   </div>
@@ -963,11 +1015,11 @@ function vSucursal() {
   </div>
   <div class="card" style="margin-bottom:16px"><h2>De dónde viene la venta · últimos 12 meses</h2>${canalesHtml(mixConCosto(r => r.sucursal_id === s.id), 12)}</div>
   <div id="sucDias"><div class="card"><div class="note">Cargando los últimos días…</div></div></div>
-  ${esPriv() ? `<div class="card" style="margin-top:16px"><h2>Diferencia de caja real por mes</h2>${fal.length ? `<div class="scroll"><table><tr><th>Mes</th><th>Días medidos</th><th>Diferencia neta</th><th>Prom. por día</th><th>Días ≤ −350</th><th>Días ≤ −500</th></tr>${fal.map(r => `<tr><td>${mesTxt(r.mes)}</td><td class="num">${r.dias_dif_real}</td><td class="num">${neg(r.diferencia_neta_real)}</td><td class="num">${neg(n(r.diferencia_neta_real) / n(r.dias_dif_real))}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>`).join('')}</table></div>` : '<div class="empty">Todavía no hay días con Diferencia real para esta sucursal.</div>'}<div class="note">Solo se cuentan los días desde que la Diferencia ya excluye la propina (24 o 25 de noviembre de 2026).</div></div>` : ''}`;
+  ${esPriv() ? `<div class="card" style="margin-top:16px"><h2>Diferencia de caja real por mes</h2>${fal.length ? `<div class="scroll"><table><tr><th>Mes</th><th>Días medidos</th><th>Diferencia neta</th><th>Prom. por día</th><th>Días ≤ −${UMBRAL_FALTA}</th><th>Días ≤ −${UMBRAL_GRAVE}</th></tr>${fal.map(r => `<tr><td>${mesTxt(r.mes)}</td><td class="num">${r.dias_dif_real}</td><td class="num">${neg(r.diferencia_neta_real)}</td><td class="num">${neg(n(r.diferencia_neta_real) / n(r.dias_dif_real))}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>`).join('')}</table></div>` : '<div class="empty">Todavía no hay días con Diferencia real para esta sucursal.</div>'}<div class="note">Solo se cuentan los días desde que la Diferencia ya excluye la propina (24 o 25 de noviembre de 2026).</div></div>` : ''}`;
 
   $('#fSucSel').onchange = e => { u.id = +e.target.value; vSucursal(); };
-  const bt = $('#btnTodo'); if (bt) bt.onclick = () => { u.todo = !u.todo; vSucursal(); };
-  $('#btnTL').onclick = () => { const t = S.ui.tl = S.ui.tl || { grupo: '', todo: false, cerrados: new Set(), abierta: null, mes: null, dia: null, dias: null, priv: null }; t.grupo = ''; t.abierta = null; t.mes = null; t.scrolled = false; irA('tiempo'); setTimeout(() => { const r = document.querySelector('.rowline .name button[data-suc="' + s.id + '"]'); if (r) r.scrollIntoView({ block: 'center' }); }, 60); };
+  const bt = $('#btnTodo'); if (bt) bt.onclick = () => alternarHistorial(u, bt, vSucursal);
+  $('#btnTL').onclick = () => { const t = uiTl(); t.grupo = ''; t.abierta = null; t.mes = null; t.scrolled = false; irA('tiempo'); setTimeout(() => { const r = document.querySelector('.rowline .name button[data-suc="' + s.id + '"]'); if (r) r.scrollIntoView({ block: 'center' }); }, 60); };
   pintarDias(s.id);
 }
 
