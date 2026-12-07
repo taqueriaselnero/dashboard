@@ -302,7 +302,7 @@ function sucList() {
 }
 function selSucursal(id, elId, todas) {
   const grp = new Map();
-  sucList().forEach(s => { const k = gl(s.id); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(s); });
+  sucList().filter(s => s.grupo !== 'Eventos' || s.id === id).forEach(s => { const k = gl(s.id); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(s); });
   return `<select id="${elId}" aria-label="Sucursal">${todas ? `<option value="">${todas}</option>` : ''}${[...grp].map(([k, ss]) => `<optgroup label="${esc(k)}">${ss.map(s => `<option value="${s.id}" ${s.id === id ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')}</optgroup>`).join('')}</select>`;
 }
 function selMes(meses, sel, elId) {   // meses ascendente; se agrupan por año, el más reciente primero
@@ -826,7 +826,7 @@ async function vFaltantes() {
        return `<tr class="clk" data-open="${r.sucursal_id}"><td><span class="chev ${ab ? 'o' : ''}">▶</span> ${esc(r.sucursal)}</td><td style="text-align:left"><span style="color:var(${c});font-weight:700">${ic}</span> ${lb}</td><td class="num">${r.dias_dif_real}</td><td class="num">${neg(r.diferencia_neta_real)}</td><td class="num">${neg(n(r.diferencia_neta_real) / n(r.dias_dif_real))}</td><td class="num">${peor ? `${neg(n(peor.diferencia))} <span style="color:var(--ink2)">(${esc(fechaCorta(peor.fecha).slice(0, 5))})</span>` : '…'}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>
        ${ab ? `<tr class="subrow"><td colspan="8">${ds ? `<div class="chips">${ds.map(d => { const v = n(d.diferencia); return `<span class="chip" style="${v <= -350 ? 'border-color:var(--critical)' : ''}">${esc(fechaCorta(d.fecha).slice(0, 5))} · ${v < 0 ? '▼ ' : ''}${neg(v)}</span>`; }).join('')}</div>` : 'Cargando días…'}</td></tr>` : ''}`; })}</table></div>`
      : '<div class="empty">Este mes no tiene días con Diferencia real (propina ya restada).</div>'}
-    <div class="note">Haz clic en una sucursal para ver sus días. La Diferencia solo es real desde que se resta la propina: 24-nov-2026 en Juárez, Chemuyil, Torres e Industrial, y 25-nov-2026 en el resto. Antes de esa fecha incluye propina y no se usa para medir faltantes.${sinReal ? ` ${sinReal} sucursal(es) no tienen días reales en este mes.` : ''}</div></div>`;
+    <div class="note">Haz clic en una sucursal para ver sus días. La Diferencia solo es real desde que se resta la propina: 24-nov-2026 en Juárez, Chemuyil, Torres e Industrial, y 25-nov-2026 en Yucatán y Consti. Antes de esa fecha incluye propina y no se usa para medir faltantes. Tampoco se cuentan los días en que la sucursal aún no tiene la tarjeta capturada (se miden en cuanto se captura) ni las franquicias de Ingrato distintas de Consti.${sinReal ? ` ${sinReal} sucursal(es) no tienen días reales en este mes.` : ''}</div></div>`;
     $('#fMes').onchange = e => { u.mes = e.target.value; u.open = null; vFaltantes(); };
     document.querySelectorAll('tr[data-open]').forEach(t => t.onclick = e => { if (e.target.closest('[data-suc]')) return; const id = +t.dataset.open; u.open = u.open === id ? null : id; pintar(); });
   };
@@ -834,7 +834,7 @@ async function vFaltantes() {
   if (!S.dif[u.mes]) {
     const mes = u.mes;
     try {
-      const r = await sb.from('ventas_diarias_privado').select('fecha,sucursal_id,diferencia').gte('fecha', mes).lte('fecha', finMes(mes));
+      const r = await sb.from('v_diferencia_dia').select('fecha,sucursal_id,diferencia').gte('fecha', mes).lte('fecha', finMes(mes));
       if (!r.error) { S.dif[mes] = r.data; if (S.tab === 'faltantes' && u.mes === mes) pintar(); }
     } catch (e) { /* el detalle por día es opcional */ }
   }
