@@ -138,6 +138,12 @@ tr.subrow td { text-align: left; background: color-mix(in srgb, var(--s1) 4%, tr
 .aviso.rojo { background: color-mix(in srgb, var(--critical) 13%, var(--surface)); border-left: 4px solid var(--critical); color: var(--ink); }
 .aviso.rojo .ic { color: var(--critical); }
 .aviso.sd { color: var(--ink2); }
+
+/* v1.4 · desglose del Físico (Fudo) por forma de pago */
+.tog { font-weight: 600; color: var(--ink2); text-decoration-style: dotted; }
+th.sub, td.sub { background: color-mix(in srgb, var(--s1) 6%, transparent); }
+th.sub.first, td.sub:nth-of-type(4) { border-left: 2px solid color-mix(in srgb, var(--s1) 45%, transparent); }
+td.sub small { display: block; color: var(--ink2); font-size: 11px; line-height: 1.2; }
 </style>
 </head>
 <body>
@@ -235,7 +241,7 @@ async function cargar() {
   if (!S.rol) throw new Error('Tu usuario todavía no tiene un perfil asignado. Pide acceso al administrador.');
   const dueno = S.rol === 'dueno';
   const desde = addDias(isoHoyCancun(), -40);
-  const [comp, tl, mix, captura, mx, falt, ult, dia] = await Promise.all([
+  const [comp, tl, mix, captura, mx, falt, ult, dia, costo] = await Promise.all([
     fetchAll('v_comparativo_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias_con_venta,venta_total,prom_dia,var_pct_vs_mes_ant,var_pct_vs_anio_ant,mes_en_curso', ['mes', 'sucursal_id']),
     fetchAll('v_linea_tiempo_mes', 'sucursal_id,clave,sucursal,grupo,region,activa,periodo,indice_mes,inicio_de_anio,dias_calendario,dias_definitivo,dias_provisional,dias_cero,dias_sin_total,dias_sin_fila,venta_total_calc,estado_mes', ['periodo', 'sucursal_id']),
     fetchAll('v_canales_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_venta,venta_total,fisico,rappi,uber,plataformas,efectivo,tarjeta,transfer,cobertura_canales_pct', ['mes', 'sucursal_id']),
@@ -243,9 +249,10 @@ async function cargar() {
     sb.from('v_resumen_diario').select('fecha').order('fecha', { ascending: false }).limit(1).then(r => { if (r.error) throw r.error; return r.data; }),
     dueno ? fetchAll('v_faltantes_mensual', 'mes,sucursal_id,sucursal,grupo,region,dias,dias_con_diferencia,dias_dif_real,diferencia_neta_real,dias_dif_real_menor_350,dias_dif_real_menor_500,faltante_real_acumulado,mes_mixto,fecha_corte_diferencia,diferencia_neta', ['mes', 'sucursal_id']) : Promise.resolve([]),
     sb.rpc('ultima_carga_hora').then(r => r.error ? null : r.data, () => null),
-    fetchAll('v_resumen_diario', 'fecha,sucursal_id,sucursal,grupo,activa,venta_total_calc,estado', ['fecha', 'sucursal_id'], q => q.gte('fecha', desde))
+    fetchAll('v_resumen_diario', 'fecha,sucursal_id,sucursal,grupo,activa,venta_total_calc,estado', ['fecha', 'sucursal_id'], q => q.gte('fecha', desde)),
+    dueno ? fetchAll('v_costo_operacion_mensual', 'mes,sucursal_id,sueldos,gastos_incluye_propina_y_bolsitas', ['mes', 'sucursal_id']).catch(() => []) : Promise.resolve([])
   ]);
-  Object.assign(S, { comp, tl, mix, captura, falt, dia, ultimaTs: ult ? new Date(ult) : null, maxFecha: mx[0]?.fecha || null, cache: {}, dif: {} });
+  Object.assign(S, { comp, tl, mix, captura, falt, dia, costo, costoMap: null, ultimaTs: ult ? new Date(ult) : null, maxFecha: mx[0]?.fecha || null, cache: {}, dif: {} });
   S.meta = new Map();
   tl.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: !!r.activa }); });
   comp.forEach(r => { if (!S.meta.has(r.sucursal_id)) S.meta.set(r.sucursal_id, { id: r.sucursal_id, nombre: r.sucursal, grupo: r.grupo, region: r.region, activa: true }); });
@@ -711,9 +718,9 @@ function mixMeses(rows) {
   const por = new Map();
   rows.forEach(r => {
     let o = por.get(r.mes);
-    if (!o) por.set(r.mes, o = { mes: r.mes, vt: 0, fis: 0, rap: 0, ube: 0, pl: 0, efe: 0, tar: 0, tra: 0, cobS: 0, cobN: 0 });
+    if (!o) por.set(r.mes, o = { mes: r.mes, vt: 0, fis: 0, rap: 0, ube: 0, pl: 0, efe: 0, tar: 0, tra: 0, sue: 0, gas: 0, cobS: 0, cobN: 0 });
     o.vt += n(r.venta_total) || 0; o.fis += n(r.fisico) || 0; o.rap += n(r.rappi) || 0; o.ube += n(r.uber) || 0; o.pl += n(r.plataformas) || 0;
-    o.efe += n(r.efectivo) || 0; o.tar += n(r.tarjeta) || 0; o.tra += n(r.transfer) || 0;
+    o.efe += n(r.efectivo) || 0; o.tar += n(r.tarjeta) || 0; o.tra += n(r.transfer) || 0; o.sue += n(r.sueldos) || 0; o.gas += n(r.gastos) || 0;
     if (n(r.cobertura_canales_pct) !== null) { o.cobS += n(r.cobertura_canales_pct); o.cobN++; }
   });
   return [...por.values()].sort((a, b) => a.mes < b.mes ? -1 : 1);
@@ -726,7 +733,7 @@ function canalesHtml(rows, nMeses) {
   const maxM = mesCorriente(), enCurso = mesEnCurso();
   const F = ms.map(m => {
     const pendiente = m.mes === maxM && enCurso && m.pl === 0, otras = Math.max(0, m.pl - m.rap - m.ube), den = m.efe + m.tar + m.tra, cob = m.cobN ? m.cobS / m.cobN : null;
-    return { ...m, pendiente, otras, p: m.vt && !pendiente ? 100 * m.pl / m.vt : null, pe: den > 0 && cob !== null && cob >= 80 ? 100 * m.efe / den : null, cob, ok: pendiente ? 'Plataformas pendientes de carga' : (cob !== null && cob < 80 ? 'Tarjeta y efectivo parciales' : 'Completo') };
+    return { ...m, pendiente, otras, p: m.vt && !pendiente ? 100 * m.pl / m.vt : null, pe: den > 0 && cob !== null && cob >= 80 ? 100 * m.efe / den : null, cob, parcial: cob === null || cob < 80, den, encurso: m.mes === maxM && enCurso, ok: pendiente ? 'Plataformas pendientes de carga' : (cob !== null && cob < 80 ? 'Tarjeta y efectivo parciales' : 'Completo') };
   });
   const items = F.map((m, i) => { const mm = +m.mes.split('-')[1]; return { lbl: MESES[mm - 1][0], yr: (mm === 1 || i === 0) ? m.mes.slice(0, 4) : null, vals: { fisico: m.fis, rappi: m.rap, uber: m.ube, otras: m.otras }, tip: `${mesLargo(m.mes)}\nVenta total: ${money(m.vt)}\nFísico (Fudo): ${money(m.fis)}\nRappi: ${money(m.rap)}\nUber: ${money(m.ube)}${m.pendiente ? '\nPlataformas pendientes de carga' : ''}` }; });
   const hayOtras = F.some(m => m.otras > 1);
@@ -738,16 +745,48 @@ function canalesHtml(rows, nMeses) {
   if (pR && pR > todo[0].mes) notas.push(`Rappi aparece desde ${mesTxt(pR)}.`);
   if (F.some(m => m.cob !== null && m.cob < 80)) notas.push('Antes de 2025 la captura de tarjeta y efectivo es parcial, por eso no se calcula el % de efectivo.');
   if (F.some(m => m.pendiente)) notas.push('Las plataformas del mes en curso se cargan con la conciliación; mientras tanto el mes se ve incompleto.');
+  const dueno = S.rol === 'dueno', ab = !!S.ui.fudoAb, conCosto = dueno && S.costo && S.costo.length > 0;
+  const mesesOk = new Set(F.filter(m => !m.parcial).map(m => m.mes));
+  const sinTar = [...new Set(rows.filter(r => mesesOk.has(r.mes) && n(r.fisico) > 0 && !n(r.tarjeta)).map(r => r.sucursal))];
+  const celda = (v, base, parcial) => { if (parcial || !v) return '<td class="num sub">—</td>'; return `<td class="num sub">${money(v)}${base > 0 ? `<small>${(100 * v / base).toFixed(0)}%</small>` : ''}</td>`; };
+  const celdasFudo = m => {
+    const base = conCosto ? m.fis : m.den;
+    let h = celda(m.efe, base, m.parcial) + celda(m.tar, base, m.parcial) + celda(m.tra, base, m.parcial);
+    if (conCosto) {
+      h += celda(m.sue, base, m.parcial) + celda(m.gas, base, m.parcial);
+      if (m.parcial || m.encurso || !m.fis) h += '<td class="num sub">—</td>';
+      else { const d = m.efe + m.tar + m.tra + m.sue + m.gas - m.fis, p = 100 * d / m.fis; h += `<td class="num sub" style="${Math.abs(p) > 5 ? 'color:var(--serious);font-weight:600' : ''}">${d > 0 ? '+' : d < 0 ? '−' : ''}${money(Math.abs(d))}<small>${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(1)}%</small></td>`; }
+    }
+    return h;
+  };
+  const colsFudo = ['Efectivo', 'Tarjeta (banco)', 'Transfer.'].concat(conCosto ? ['Sueldos de caja', 'Gastos de caja', 'Diferencia'] : []);
+  const thFudo = `<th><button class="lnk tog" onclick="toggleFudo()" aria-expanded="${ab}" title="${ab ? 'Ocultar' : 'Ver'} el desglose por forma de pago">Físico (Fudo) ${ab ? '◂' : '▸'}</button></th>${ab ? colsFudo.map((c, i) => `<th class="sub${i === 0 ? ' first' : ''}">${c}</th>`).join('') : ''}`;
+  if (ab) {
+    notas.push(conCosto
+      ? 'Efectivo es lo entregado después de pagar sueldos y gastos de la caja; Tarjeta es el total del banco (consumo más propina). Por eso Efectivo + Tarjeta + Transfer. + Sueldos + Gastos ≈ Fudo. La Diferencia suele ser la propina cobrada en tarjeta (positiva); una diferencia negativa grande indica faltante o captura pendiente. Los porcentajes son sobre Fudo.'
+      : 'Efectivo es lo entregado después de pagar los gastos de la caja; Tarjeta es el total del banco (consumo más propina). Por eso no suman el Fudo. Los porcentajes son sobre lo entregado (efectivo + tarjeta + transfer.).');
+    if (F.some(m => m.parcial)) notas.push('Antes de 2025 la captura de efectivo y tarjeta es parcial, por eso no se desglosa.');
+    if (F.some(m => m.encurso)) notas.push('En el mes en curso el efectivo y la tarjeta pueden ir uno o dos días atrás de Fudo.');
+    if (sinTar.length) notas.push(`Sin tarjeta capturada en: ${sinTar.join(', ')}. Su tarjeta aparece en cero y su desglose no cuadra con Fudo.`);
+  }
   return `${stackSvg(items, keys.map(([k, c]) => [k, c]), { aria: 'Venta por canal y mes' })}
   <div class="legend">${keys.map(([k, c]) => `<span><i style="width:12px;height:12px;border-radius:3px;background:${c};display:inline-block"></i> ${nom[k]}</span>`).join('')}</div>
   <div class="scroll" style="margin-top:10px"><table>
-   <tr><th>Mes</th><th>Venta total</th><th>Físico (Fudo)</th><th>Rappi</th><th>Uber</th><th>% plataformas</th><th>% efectivo</th><th>Datos</th></tr>
-   ${F.slice().reverse().map(m => `<tr><td>${mesTxt(m.mes)}</td><td class="num">${money(m.vt)}</td><td class="num">${money(m.fis)}</td><td class="num">${m.pendiente ? '<span style="color:var(--ink2)">pendiente</span>' : val(m.rap, pR, m.mes)}</td><td class="num">${m.pendiente ? '<span style="color:var(--ink2)">pendiente</span>' : val(m.ube, pU, m.mes)}</td><td class="num">${m.p === null ? '—' : `<span class="bar" style="width:${Math.min(60, m.p * 2)}px;background:var(--s2)"></span> ${m.p.toFixed(1)}%`}</td><td class="num">${m.pe === null ? '—' : m.pe.toFixed(0) + '%'}</td><td style="text-align:left;color:${m.ok === 'Completo' ? 'var(--ink2)' : 'var(--serious)'}">${m.ok === 'Completo' ? '✓ ' : '! '}${m.ok}</td></tr>`).join('')}
+   <tr><th>Mes</th><th>Venta total</th>${thFudo}<th>Rappi</th><th>Uber</th><th>% plataformas</th><th>% efectivo</th><th>Datos</th></tr>
+   ${F.slice().reverse().map(m => `<tr><td>${mesTxt(m.mes)}</td><td class="num">${money(m.vt)}</td><td class="num">${money(m.fis)}</td>${ab ? celdasFudo(m) : ''}<td class="num">${m.pendiente ? '<span style="color:var(--ink2)">pendiente</span>' : val(m.rap, pR, m.mes)}</td><td class="num">${m.pendiente ? '<span style="color:var(--ink2)">pendiente</span>' : val(m.ube, pU, m.mes)}</td><td class="num">${m.p === null ? '—' : `<span class="bar" style="width:${Math.min(60, m.p * 2)}px;background:var(--s2)"></span> ${m.p.toFixed(1)}%`}</td><td class="num">${m.pe === null ? '—' : m.pe.toFixed(0) + '%'}</td><td style="text-align:left;color:${m.ok === 'Completo' ? 'var(--ink2)' : 'var(--serious)'}">${m.ok === 'Completo' ? '✓ ' : '! '}${m.ok}</td></tr>`).join('')}
   </table></div>${notas.length ? `<div class="note">${notas.map(esc).join(' ')}</div>` : ''}`;
+}
+/* Abre o cierra el desglose del Físico (Fudo); vale para la pestaña Canales y para la vista Sucursal */
+function toggleFudo() { S.ui.fudoAb = !S.ui.fudoAb; render(); }
+/* Filas del mix con sueldos y gastos pegados (solo el dueño los recibe) */
+function mixConCosto(fn) {
+  if (!S.costo || !S.costo.length) return S.mix.filter(fn);
+  if (!S.costoMap) S.costoMap = new Map(S.costo.map(c => [c.mes + '|' + c.sucursal_id, c]));
+  return S.mix.filter(fn).map(r => { const c = S.costoMap.get(r.mes + '|' + r.sucursal_id); return c ? { ...r, sueldos: c.sueldos, gastos: c.gastos_incluye_propina_y_bolsitas } : r; });
 }
 function vCanales() {
   const u = S.ui.can = S.ui.can || { grupo: '', suc: '', nm: 12 };
-  const filt = S.mix.filter(r => (!u.grupo || gl(r.sucursal_id) === u.grupo) && (!u.suc || String(r.sucursal_id) === String(u.suc)));
+  const filt = mixConCosto(r => (!u.grupo || gl(r.sucursal_id) === u.grupo) && (!u.suc || String(r.sucursal_id) === String(u.suc)));
   $('#view').innerHTML = `<div class="row"><select id="fGrupo" aria-label="Grupo">${opts(grupos(), u.grupo, 'Todos los grupos')}</select>
     ${selSucursal(u.suc ? +u.suc : null, 'fSuc', 'Todas las sucursales')}
     <select id="fNm" aria-label="Periodo">${[12, 24, 36].map(k => `<option value="${k}" ${k === u.nm ? 'selected' : ''}>Últimos ${k} meses</option>`).join('')}</select></div>
@@ -920,7 +959,7 @@ function vSucursal() {
     <div class="card"><h2>Promedio por día, mes a mes · años contra años</h2>${series.length > 1 ? lineYearsSvg(series, { half: true, aria: 'Promedio por día por mes, comparado entre años' }) + legendLines(series) : '<div class="empty">Se necesita más de un año de historia.</div>'}<div class="note">Sirve para ver la temporada: si una línea se separa de las otras en el mismo mes, ese mes fue distinto a lo normal.</div></div>
     <div class="card"><h2>Por año</h2><div class="scroll"><table><tr><th>Año</th><th>Venta</th><th>Días con venta</th><th>Prom. por día</th><th>Vs. año ant.</th></tr>${filasAnio}</table></div><div class="note">La comparación es por promedio diario, para que un año incompleto no se vea como caída.</div></div>
   </div>
-  <div class="card" style="margin-bottom:16px"><h2>De dónde viene la venta · últimos 12 meses</h2>${canalesHtml(S.mix.filter(r => r.sucursal_id === s.id), 12)}</div>
+  <div class="card" style="margin-bottom:16px"><h2>De dónde viene la venta · últimos 12 meses</h2>${canalesHtml(mixConCosto(r => r.sucursal_id === s.id), 12)}</div>
   <div id="sucDias"><div class="card"><div class="note">Cargando los últimos días…</div></div></div>
   ${S.rol === 'dueno' ? `<div class="card" style="margin-top:16px"><h2>Diferencia de caja real por mes</h2>${fal.length ? `<div class="scroll"><table><tr><th>Mes</th><th>Días medidos</th><th>Diferencia neta</th><th>Prom. por día</th><th>Días ≤ −350</th><th>Días ≤ −500</th></tr>${fal.map(r => `<tr><td>${mesTxt(r.mes)}</td><td class="num">${r.dias_dif_real}</td><td class="num">${neg(r.diferencia_neta_real)}</td><td class="num">${neg(n(r.diferencia_neta_real) / n(r.dias_dif_real))}</td><td class="num">${r.dias_dif_real_menor_350}</td><td class="num">${r.dias_dif_real_menor_500}</td></tr>`).join('')}</table></div>` : '<div class="empty">Todavía no hay días con Diferencia real para esta sucursal.</div>'}<div class="note">Solo se cuentan los días desde que la Diferencia ya excluye la propina (24 o 25 de noviembre de 2026).</div></div>` : ''}`;
 
